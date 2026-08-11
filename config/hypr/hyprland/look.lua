@@ -2,7 +2,7 @@ return function(c)
 	hl.config({
 		general = {
 			gaps_in = 2,
-			gaps_out = 6,
+			gaps_out = 4,
 			border_size = 2,
 
 			col = {
@@ -10,17 +10,17 @@ return function(c)
 				inactive_border = c.color8,
 			},
 
-			resize_on_border = false,
+			resize_on_border = true,
 			allow_tearing = false,
 			layout = "dwindle",
 		},
 
 		decoration = {
-			rounding = 4,
+			rounding = 2,
 			rounding_power = 5,
 
 			active_opacity = 1.0,
-			inactive_opacity = 0.96,
+			inactive_opacity = 1.0,
 
 			shadow = {
 				enabled = false,

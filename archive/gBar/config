@@ -1,0 +1,6 @@
+Location=T
+Center=Workspaces
+Right=Audio,Battery,Time
+WorkspaceNum=10
+TimeFormat=%H:%M:%S
+DateTimeFormat=%a, %d. %b %Y

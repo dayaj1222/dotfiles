@@ -58,10 +58,10 @@ hl.window_rule({
 	center = true,
 })
 
--- feh
+-- imv
 hl.window_rule({
-	name = "feh-float",
-	match = { class = "feh" },
+	name = "imv-float",
+	match = { class = "imv" },
 	float = true,
 	border_size = 2,
 	center = true,
@@ -141,6 +141,15 @@ hl.window_rule({
 	center = true,
 })
 
+-- Zathura Window Rule (Hyprland Lua API)
+hl.window_rule({
+	name = "zathura_floating",
+	match = { class = "org.pwmt.zathura" },
+	float = true,
+	size = "1200 800",
+	border_size = 2,
+})
+
 -- nwg-look
 hl.window_rule({
 	name = "nwg-look",
@@ -166,6 +175,51 @@ hl.window_rule({
 	float = true,
 	size = "1000 600",
 	center = true,
+})
+hl.window_rule({
+	name = "zen-library-float",
+	match = {
+		class = "zen",
+		title = "^Library$",
+	},
+	float = true,
+	size = "1000 700",
+	center = true,
+	border_size = 2,
+})
+
+-- Packet Tracer sub-windows (device properties, dialogs)
+hl.window_rule({
+	name = "packettracer-subwindows-float",
+	match = {
+		class = "PacketTracer",
+		title = "^PC",
+	},
+	float = true,
+	size = "950 700",
+	center = true,
+	border_size = 2,
+})
+
+-- Lutris
+hl.window_rule({
+	name = "lutris",
+	match = {
+		class = "net.lutris.Lutris",
+	},
+	float = true,
+	size = "1000 700",
+	center = true,
+	border_size = 2,
+})
+
+-- R Graphics plot windows
+hl.window_rule({
+	name = "r-graphics-float",
+	match = { class = "R_x11" },
+	float = true,
+	center = true,
+	border_size = 2,
 })
 
 -- Noctalia

@@ -1,5 +1,5 @@
 #!/bin/bash
-# open-in-gdocs.sh — Upload a local file to Google Drive and open it in the browser
+# open-in-gdocs — Upload a local file to Google Drive and open it in the browser
 set -euo pipefail
 
 # ── Configuration ────────────────────────────────────────────────────────────

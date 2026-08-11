@@ -8,7 +8,7 @@ hl.animation({ leaf = "border", enabled = true, speed = 2, bezier = "snappy" })
 
 hl.animation({ leaf = "windows", enabled = true, speed = 2, bezier = "snappy" })
 hl.animation({ leaf = "windowsIn", enabled = true, speed = 2, bezier = "snappy", style = "popin 85%" })
-hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.5, bezier = "quick", style = "popin 85%" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 1, bezier = "linear", style = "popin 90%" })
 hl.animation({ leaf = "windowsMove", enabled = true, speed = 2, bezier = "snappy" })
 
 hl.animation({ leaf = "fade", enabled = true, speed = 1.5, bezier = "quick" })
@@ -21,4 +21,4 @@ hl.animation({ leaf = "layersOut", enabled = true, speed = 1.5, bezier = "quick"
 
 hl.animation({ leaf = "workspaces", enabled = true, speed = 2, bezier = "snappy", style = "slide 80%" })
 hl.animation({ leaf = "workspacesIn", enabled = true, speed = 2, bezier = "snappy", style = "slide 80%" })
-hl.animation({ leaf = "workspacesOut", enabled = true, speed = 1.5, bezier = "quick", style = "slide 80%" })
+hl.animation({ leaf = "workspacesOut", enabled = true, speed = 2, bezier = "quick", style = "slide" })

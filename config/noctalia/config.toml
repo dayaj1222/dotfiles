@@ -1,0 +1,9 @@
+[theme]
+# The primary font used for all text interface layout scales
+font_family = ["JetBrainsMono Nerd Font", "sans-serif"]
+
+
+[calendar]
+enabled         = true
+refresh_minutes = 60
+

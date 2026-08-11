@@ -23,9 +23,10 @@ return function(p)
 	hl.bind(mod .. " + period", hl.dsp.exec_cmd(ipc .. "panel-toggle launcher /emo"))
 	hl.bind(mod .. " + W", hl.dsp.exec_cmd(ipc .. "panel-toggle wallpaper"))
 	hl.bind(mod .. " + SHIFT + W", hl.dsp.exec_cmd(ipc .. "wallpaper-random"))
+	hl.bind(mod .. " + A", hl.dsp.exec_cmd(ipc .. "panel-toggle noctalia/notes:panel"))
 
 	-- Custom Development Executions
-	hl.bind(mod .. " + C", hl.dsp.exec_cmd("kitty --class hermes -e hermes"))
+	hl.bind(mod .. " + C", hl.dsp.exec_cmd("kitty --class hermes -e hermes --tui"))
 
 	-- ─────────────────────────
 	-- Notifications & System States
@@ -109,10 +110,9 @@ return function(p)
 	hl.bind("XF86AudioPrev", hl.dsp.exec_cmd(ipc .. "media previous"), { locked = true })
 
 	-- ─────────────────────────
-	-- External Utility Fallbacks
+	-- Screenshots (noctalia)
 	-- ─────────────────────────
 
-	hl.bind("Print", hl.dsp.exec_cmd("$HOME/.dotfiles/scripts/screenshot.sh"))
-	hl.bind(mod .. " + Print", hl.dsp.exec_cmd("$HOME/.dotfiles/scripts/screenshot.sh -f"))
-	hl.bind(mod .. " + P", hl.dsp.exec_cmd("$HOME/.dotfiles/scripts/colorpicker.sh"))
+	hl.bind("Print", hl.dsp.exec_cmd(ipc .. "screenshot-region"))
+	hl.bind(mod .. " + Print", hl.dsp.exec_cmd(ipc .. "screenshot-fullscreen"))
 end

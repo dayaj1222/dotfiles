@@ -1,5 +1,5 @@
 #!/bin/bash
-# open-in-onedrive.sh — Upload a local file to OneDrive and open it in the browser
+# open-in-office — Upload a local file to OneDrive and open it in the browser
 set -euo pipefail
 
 # ── Configuration ────────────────────────────────────────────────────────────
