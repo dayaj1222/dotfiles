@@ -1,0 +1,7 @@
+[catalog.pi-vision-panel]
+name = "pi-vision-panel"
+category = "misc"
+
+[templates.pi-vision-panel]
+input_path = "pi-vision-panel.toml"
+output_path = "$XDG_CACHE_HOME/noctalia/pi-vision-panel.toml"

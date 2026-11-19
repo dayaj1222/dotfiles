@@ -7,7 +7,7 @@ set -gx SDL_VIDEODRIVER wayland
 set -gx STARSHIP_CONFIG ~/.cache/wal/starship.toml
 # env.fish
 set -gx ADW_DEBUG_COLOR_SCHEME prefer-dark
-set -gx GTK_THEME catppuccin-mocha-blue-standard+default:dark
+# GTK_THEME managed by Noctalia — see ~/.config/hypr/hyprland/autostart.lua
 
 # Hyprland instance signature fix
 if not set -q HYPRLAND_INSTANCE_SIGNATURE

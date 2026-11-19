@@ -1,0 +1,9 @@
+[user]
+	email = dayajoshi1222@gmail.com
+	name = daya
+[init]
+	defaultBranch = main
+[core]
+	pager = cat
+[url "git@github.com:"]
+	insteadOf = https://github.com/

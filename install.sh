@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # Dotfiles Setup: Install packages and symlink configurations
-# Automatically symlinks ALL directories found in config/
+# Symlinks only the ESSENTIAL_APPS listed below; everything else regenerates
+# its own config on first run.
 # -----------------------------------------------------------------------------
 set -euo pipefail
 
@@ -16,7 +17,7 @@ WALLPAPER_TARGET="$HOME/Pictures/wallpapers"
 
 # Packages to install with paru (edit as needed)
 apps=(
-rclone btop brave-bin kitty mako nvim ripgrep p7zip cava hyprland hypridle hyprlock hyprpwcenter hyprsunset hyprqt6engine xdg-desktop-portal-hyprland waybar fuzzel python uv mpv swappy xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk slurp imagemagick grim ttf-jetbrains-mono-nerd power-profiles-daemon brightnessctl pipewire pipewire-pulse wireplumber pavucontrol noto-fonts noto-fonts-emoji fish starship libnotify yazi unzip lazygit fd fzf swaybg wl-clipboard cliphist catppuccin-gtk-theme-mocha papirus-icon-theme imv kvantummanager fwupd ly vimix-cursors
+rclone btop kitty nvim ripgrep p7zip hyprland hypridle hyprlock hyprpwcenter hyprsunset hyprqt6engine xdg-desktop-portal-hyprland python uv mpv swappy xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk slurp imagemagick grim ttf-jetbrains-mono-nerd power-profiles-daemon brightnessctl pipewire pipewire-pulse wireplumber pavucontrol noto-fonts noto-fonts-emoji fish starship libnotify yazi unzip lazygit fd fzf wl-clipboard cliphist catppuccin-gtk-theme-mocha papirus-icon-theme kvantummanager fwupd ly vimix-cursors
 )
 
 # Packages to install with uv (edit as needed)
@@ -88,13 +89,14 @@ echo ""
 echo "Setting up config directories..."
 mkdir -p "$CONFIG_DIR"
 
+# Only these are linked. Add a name here to manage another app's config.
+ESSENTIAL_APPS=(
+  hypr noctalia fish kitty nvim yazi mpv zathura swappy git
+)
+
 if [[ -d "$DOTFILES_CONFIG" ]]; then
-  for dir in "$DOTFILES_CONFIG"/*; do
-    # Skip if not a directory
-    [[ -d "$dir" ]] || continue
-    
-    dirname=$(basename "$dir")
-    link_safe "$dir" "$CONFIG_DIR/$dirname"
+  for app in "${ESSENTIAL_APPS[@]}"; do
+    link_safe "$DOTFILES_CONFIG/$app" "$CONFIG_DIR/$app"
   done
 else
   echo "WARNING: Config directory not found: $DOTFILES_CONFIG"

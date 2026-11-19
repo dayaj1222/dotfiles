@@ -7,7 +7,7 @@ return function(p)
 	-- ─────────────────────────
 
 	hl.bind(mod .. " + Return", hl.dsp.exec_cmd(p.term))
-	hl.bind(mod .. " + SHIFT + Return", hl.dsp.exec_cmd("kitty --class floating"))
+	hl.bind(mod .. " + SHIFT + Return", hl.dsp.exec_cmd("kitty-single --class floating"))
 	hl.bind(mod .. " + B", hl.dsp.exec_cmd(p.browser))
 	hl.bind(mod .. " + E", hl.dsp.exec_cmd(p.editor))
 	hl.bind(mod .. " + N", hl.dsp.exec_cmd(p.fileManager))
@@ -22,11 +22,14 @@ return function(p)
 	hl.bind(mod .. " + V", hl.dsp.exec_cmd(ipc .. "panel-toggle clipboard"))
 	hl.bind(mod .. " + period", hl.dsp.exec_cmd(ipc .. "panel-toggle launcher /emo"))
 	hl.bind(mod .. " + W", hl.dsp.exec_cmd(ipc .. "panel-toggle wallpaper"))
+	hl.bind(mod .. " + ALT + W", hl.dsp.exec_cmd(ipc .. "panel-toggle noctalia/wallhaven:browser"))
 	hl.bind(mod .. " + SHIFT + W", hl.dsp.exec_cmd(ipc .. "wallpaper-random"))
 	hl.bind(mod .. " + A", hl.dsp.exec_cmd(ipc .. "panel-toggle noctalia/notes:panel"))
 
 	-- Custom Development Executions
-	hl.bind(mod .. " + C", hl.dsp.exec_cmd("kitty --class hermes -e hermes --tui"))
+	hl.bind(mod .. " + C", hl.dsp.exec_cmd("pi-vision-panel"))
+	hl.bind(mod .. " + SHIFT + C", hl.dsp.exec_cmd("hyprpicker -a"))
+	hl.bind(mod .. " + P", hl.dsp.exec_cmd("hyprpicker -a"))
 
 	-- ─────────────────────────
 	-- Notifications & System States
@@ -115,4 +118,10 @@ return function(p)
 
 	hl.bind("Print", hl.dsp.exec_cmd(ipc .. "screenshot-region"))
 	hl.bind(mod .. " + Print", hl.dsp.exec_cmd(ipc .. "screenshot-fullscreen"))
+
+	-- ─────────────────────────
+	-- Vision Assistant (ask a vision model about a screen region)
+	-- ─────────────────────────
+
+	hl.bind(mod .. " + SHIFT + A", hl.dsp.exec_cmd(ipc .. "plugin daya/vision-assistant:service all capture"))
 end

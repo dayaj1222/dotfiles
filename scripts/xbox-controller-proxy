@@ -1,0 +1,3 @@
+#!/usr/bin/env fish
+cd ~/Development/xbox-controller-proxy
+exec ./xbox-controller-proxy $argv

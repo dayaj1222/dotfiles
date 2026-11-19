@@ -1,6 +1,7 @@
 function connect
-    set -l USERID "25BCE2951"
-    set -l PASSWORD "Daya12345"
+    # WIFI_USER / WIFI_PASS are exported from ~/.dotfiles/.env by conf.d/secrets.fish
+    set -l USERID $WIFI_USER
+    set -l PASSWORD $WIFI_PASS
 
     set -l response (curl -s -X POST "http://phc.prontonetworks.com/cgi-bin/authlogin?URI=http://example.com" \
         -H "Content-Type: application/x-www-form-urlencoded" \

@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Log in to the Midas EC2 host with EC2 Instance Connect.
+#
+# This script only manages its own SSH security-group rules. It never changes
+# the pre-existing office rules. The legacy rule ID is the one created manually
+# on 2026-09-19; it is removed only after the public IP has changed.
+
+set -euo pipefail
+
+REGION="ap-south-1"
+INSTANCE_ID="i-039382b6db515dab6"
+SECURITY_GROUP_ID="sg-0f0af0342dd808064"
+OS_USER="ubuntu"
+PRIVATE_KEY="${HOME}/.ssh/id_ed25519"
+PUBLIC_KEY="${PRIVATE_KEY}.pub"
+MANAGED_DESCRIPTION="daya-midas-ssh"
+LEGACY_RULE_ID="sgr-0b8c400f49a831473"
+
+fail() {
+  printf 'Error: %s\n' "$*" >&2
+  exit 1
+}
+
+command -v aws >/dev/null || fail "AWS CLI is required."
+command -v curl >/dev/null || fail "curl is required."
+[[ -r "$PRIVATE_KEY" ]] || fail "Private key not readable: $PRIVATE_KEY"
+[[ -r "$PUBLIC_KEY" ]] || fail "Public key not readable: $PUBLIC_KEY"
+
+current_ip="$(curl -4fsS https://checkip.amazonaws.com | tr -d '[:space:]')"
+[[ "$current_ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || fail "Could not determine a valid public IPv4 address."
+current_cidr="${current_ip}/32"
+
+read -r availability_zone server_ip instance_state < <(
+  aws ec2 describe-instances \
+    --region "$REGION" \
+    --instance-ids "$INSTANCE_ID" \
+    --query 'Reservations[0].Instances[0].[Placement.AvailabilityZone,PublicIpAddress,State.Name]' \
+    --output text
+)
+
+[[ "$instance_state" == "running" ]] || fail "Instance is not running (state: ${instance_state:-unknown})."
+[[ -n "$availability_zone" && -n "$server_ip" && "$server_ip" != "None" ]] || fail "Instance has no public IPv4 address."
+
+current_ip_allowed=false
+legacy_rule_present=false
+managed_rule_ids_to_remove=()
+
+while IFS=$'\t' read -r rule_id cidr description; do
+  [[ -n "$rule_id" && "$rule_id" != "None" ]] || continue
+
+  if [[ "$cidr" == "$current_cidr" ]]; then
+    current_ip_allowed=true
+  fi
+
+  if [[ "$rule_id" == "$LEGACY_RULE_ID" ]]; then
+    legacy_rule_present=true
+  fi
+
+  if [[ "$description" == "$MANAGED_DESCRIPTION" && "$cidr" != "$current_cidr" ]]; then
+    managed_rule_ids_to_remove+=("$rule_id")
+  fi
+done < <(
+  aws ec2 describe-security-group-rules \
+    --region "$REGION" \
+    --filters "Name=group-id,Values=$SECURITY_GROUP_ID" \
+    --query 'SecurityGroupRules[?IsEgress==`false` && IpProtocol==`tcp` && FromPort==`22` && ToPort==`22`].[SecurityGroupRuleId,CidrIpv4,Description]' \
+    --output text
+)
+
+if [[ "$current_ip_allowed" == false ]]; then
+  printf 'Allowing SSH from your current IP: %s\n' "$current_cidr"
+  aws ec2 authorize-security-group-ingress \
+    --region "$REGION" \
+    --group-id "$SECURITY_GROUP_ID" \
+    --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$current_cidr,Description=$MANAGED_DESCRIPTION}]" >/dev/null
+else
+  printf 'Your current IP is already allowed: %s\n' "$current_cidr"
+fi
+
+# Add the new rule before removing an old one, so a failed AWS request cannot
+# leave us without SSH access.
+for rule_id in "${managed_rule_ids_to_remove[@]}"; do
+  printf 'Removing previous managed SSH rule: %s\n' "$rule_id"
+  aws ec2 revoke-security-group-ingress \
+    --region "$REGION" \
+    --group-id "$SECURITY_GROUP_ID" \
+    --security-group-rule-ids "$rule_id" >/dev/null
+done
+
+if [[ "$current_ip_allowed" == false && "$legacy_rule_present" == true ]]; then
+  printf 'Removing your old manual SSH rule: %s\n' "$LEGACY_RULE_ID"
+  aws ec2 revoke-security-group-ingress \
+    --region "$REGION" \
+    --group-id "$SECURITY_GROUP_ID" \
+    --security-group-rule-ids "$LEGACY_RULE_ID" >/dev/null
+fi
+
+printf 'Sending a one-time EC2 Instance Connect key...\n'
+aws ec2-instance-connect send-ssh-public-key \
+  --region "$REGION" \
+  --availability-zone "$availability_zone" \
+  --instance-id "$INSTANCE_ID" \
+  --instance-os-user "$OS_USER" \
+  --ssh-public-key "file://$PUBLIC_KEY" >/dev/null
+
+printf 'Connecting to %s...\n' "$server_ip"
+exec ssh -o IdentitiesOnly=yes -i "$PRIVATE_KEY" "$OS_USER@$server_ip"

@@ -103,13 +103,14 @@ hl.window_rule({
 	center = true,
 })
 
--- Copilot panel
+-- pi-vision-panel sets its own size from the capture's aspect ratio and is
+-- frameless, so it must not be tiled, decorated, or animated.
 hl.window_rule({
-	name = "Hermes",
-	match = { class = "hermes" },
+	name = "pi-vision-panel",
+	match = { class = "pi-vision-panel" },
 	float = true,
-	size = "500 990",
-	move = { 1400, 70 },
+	center = true,
+	no_anim = true,
 })
 
 -- nmtui
@@ -137,6 +138,16 @@ hl.window_rule({
 	match = { class = ".*transmission.*" },
 	float = true,
 	size = "800 600",
+	border_size = 2,
+	center = true,
+})
+
+-- qBittorrent
+hl.window_rule({
+	name = "qbittorrent-float",
+	match = { class = ".*qbittorrent.*" },
+	float = true,
+	size = "1100 700",
 	border_size = 2,
 	center = true,
 })
@@ -232,3 +243,19 @@ hl.layer_rule({
 	blur = true,
 	blur_popups = true,
 })
+
+-- Companion: floating, pinned, unfocused, borderless. The app resizes itself
+-- to the sprite so it never covers the screen.
+hl.window_rule({
+	name = "companion",
+	match = { class = "companion" },
+	float = true,
+	pin = true,
+	no_focus = true,
+	border_size = 0,
+	no_blur = true,
+})
+
+-- Companion motion is owned by the app itself, which steers via Hyprland IPC
+-- (see src/hypr.rs). Keeping a Lua timer here as well would fight it.
+-- ponytail: motion in the app so mood behaviour (chase/flee) can drive it.

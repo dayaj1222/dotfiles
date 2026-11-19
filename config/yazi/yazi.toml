@@ -1,44 +1,44 @@
 [opener]
 image = [
-    { run = 'imv "$@"', orphan = true, desc = "imv" }
+    { run = 'imv %s', orphan = true, desc = "imv" }
 ]
 video = [
-    { run = 'mpv "$@"', orphan = true, desc = "MPV" }
+    { run = 'mpv %s', orphan = true, desc = "MPV" }
 ]
 audio = [
-    { run = 'mpv "$@"', orphan = true, desc = "MPV" }
+    { run = 'mpv %s', orphan = true, desc = "MPV" }
 ]
 pdf = [
-    { run = 'zathura "$@"', orphan = true, desc = "Zathura" }
+    { run = 'zathura %s', orphan = true, desc = "Zathura" }
 ]
 epub = [
-    { run = 'zathura "$@"', orphan = true, desc = "Zathura" }
+    { run = 'zathura %s', orphan = true, desc = "Zathura" }
 ]
 text = [
-    { run = 'kitty --class floating nvim "$@"', orphan = true, desc = "nvim" }
+    { run = 'kitty-single --class floating -e nvim %s', orphan = true, desc = "nvim" }
 ]
 
 google = [
-    { run = '/home/daya/.dotfiles/scripts/open-in-gdocs.sh "$@"', orphan = true, desc = "Google Workspace" }
+    { run = '/home/daya/.dotfiles/scripts/open-in-gdocs.sh %s', orphan = true, desc = "Google Workspace" }
 ]
 
 office = [
-    {run = '/home/daya/.dotfiles/scripts/open-in-office "$@"', orphan = true, desc = "MS Office"}
+    {run = '/home/daya/.dotfiles/scripts/open-in-office %s', orphan = true, desc = "MS Office"}
 ]
 
 libreoffice = [
-    { run = 'libreoffice "$@"', orphan = true, desc = "LibreOffice" }
+    { run = 'libreoffice %s', orphan = true, desc = "LibreOffice" }
 ]
 
 torrent = [
-    { run = 'transmission-gtk "$@"', orphan = true, desc = "Torrent (Transmission)" }
+    { run = 'transmission-gtk %s', orphan = true, desc = "Torrent (Transmission)" }
 ]
 browser = [
-    { run = 'zen-browser "$@"', orphan = true, desc = "Browser" }
+    { run = 'zen-browser %s', orphan = true, desc = "Browser" }
 ]
 
 [open]
-rules = [
+prepend_rules = [
     { mime = "image/*", use = "image" },
     { mime = "video/*", use = "video" },
     { mime = "audio/*", use = "audio" },
@@ -54,13 +54,15 @@ rules = [
     { mime = "application/vnd.ms-excel",     use = ["libreoffice", "google", "office"] },
     { mime = "application/vnd.oasis.opendocument.spreadsheet", use = ["libreoffice", "google", "office"] },
     { mime = "application/openxmlformats-officedocument.spreadsheetml.sheet", use = ["libreoffice", "google", "office"] },
-    { mime = "text/csv",                     use = ["libreoffice", "google", "office"] },
+    { mime = "text/csv",                     use = "text" },
     # Presentations
     { mime = "application/vnd.ms-powerpoint", use = ["libreoffice", "google", "office"] },
     { mime = "application/vnd.oasis.opendocument.presentation", use = ["libreoffice", "google", "office"] },
     { mime = "application/openxmlformats-officedocument.presentationml.presentation", use = ["libreoffice", "google", "office"] },
     # Torrent
     { mime = "application/x-bittorrent",     use = "torrent" },
+    # Windows Internet Shortcut (.url) — offer browser + nvim
+    { mime = "application/x-mswinurl",       use = ["browser", "text"] },
     # Web (before text/*)
     { mime = "text/html",                    use = "browser" },
     { mime = "application/xhtml+xml",        use = "browser" },

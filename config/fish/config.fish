@@ -17,5 +17,7 @@ if status is-interactive
 end
 
 
-# Added by Antigravity CLI installer
 set -gx PATH "/home/daya/.local/bin" $PATH
+
+# Hermes Agent command
+fish_add_path "$HOME/.local/bin"

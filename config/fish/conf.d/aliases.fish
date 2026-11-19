@@ -1,5 +1,8 @@
 # ── aliases.fish ────────────────────────────────────────────
 
+# adb keeps its keys in $HOME/.android, so point HOME at the XDG android dir
+alias adb='env HOME=$XDG_DATA_HOME/android adb'
+
 # Navigation
 alias ..='cd ..'
 alias ...='cd ../..'

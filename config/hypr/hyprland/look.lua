@@ -29,8 +29,10 @@ return function(c)
 				color = c.color0,
 			},
 
+			-- Idle-RAM trim: nothing here is translucent (both opacities are 1.0),
+			-- so blur only burns GPU/CPU. Re-enable if you add window transparency.
 			blur = {
-				enabled = true,
+				enabled = false,
 				size = 5,
 				passes = 2,
 				vibrancy = 0.17,
