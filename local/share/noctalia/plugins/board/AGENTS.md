@@ -87,3 +87,9 @@ When behaviour changes, update `README.md` and the help page in `panel.luau` (`h
   coming week.
 
 Noctalia plugin docs: https://docs.noctalia.dev (Plugins > Development). The plugin needs API 63.
+
+## When the user asks for goals or steps
+
+Reply with one task per line and no headings or notes inside the list, so it can be copied into the
+panel. A trailing ` /10` sets a number target. Chunks should fit in one sitting; 7 to 10 a week, broken
+down from the monthly goals one week at a time.
