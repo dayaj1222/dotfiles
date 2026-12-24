@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "reminders": { "label": "Reminders", "description": "Up to three a day. Skipped when there is nothing to say." },
+    "morning": { "label": "Morning reminder" },
+    "evening": { "label": "Evening reminder" },
+    "night": { "label": "Plan-tomorrow reminder" },
+    "time": { "description": "24-hour time such as 9:00. Leave empty to turn this one off." },
+    "plan_from": { "label": "Plan tomorrow from", "description": "After this time the add box starts on Tomorrow." },
+    "day_start": { "label": "Day starts at (hour)", "description": "Until this hour it still counts as the previous day." }
+  }
+}

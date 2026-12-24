@@ -1,0 +1,74 @@
+id = "daya/board"
+name = "Board"
+version = "2.0.0"
+plugin_api = 63
+author = "daya"
+license = "MIT"
+dependencies = ["task"]
+icon = "checklist"
+description = "Daily and weekly goals on top of TaskWarrior, with gentle reminders."
+
+# The service owns all TaskWarrior access and the reminders. The panel and the
+# bar icon only show the snapshot it publishes and send it commands.
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+[[panel]]
+id = "tasks"
+entry = "panel.luau"
+width = 460
+height = "content"
+max_height = 720
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+capture_keys = ["ctrl+Tab", "F1"]
+
+[[setting]]
+key = "reminders"
+type = "bool"
+label_key = "settings.reminders.label"
+description_key = "settings.reminders.description"
+default = true
+
+[[setting]]
+key = "morning"
+type = "string"
+label_key = "settings.morning.label"
+description_key = "settings.time.description"
+default = "9:00"
+
+[[setting]]
+key = "evening"
+type = "string"
+label_key = "settings.evening.label"
+description_key = "settings.time.description"
+default = "19:00"
+
+[[setting]]
+key = "night"
+type = "string"
+label_key = "settings.night.label"
+description_key = "settings.time.description"
+default = "22:00"
+
+[[setting]]
+key = "plan_from"
+type = "string"
+label_key = "settings.plan_from.label"
+description_key = "settings.plan_from.description"
+default = "21:00"
+
+[[setting]]
+key = "day_start"
+type = "int"
+label_key = "settings.day_start.label"
+description_key = "settings.day_start.description"
+default = 4
+min = 0
+max = 8

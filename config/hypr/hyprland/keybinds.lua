@@ -25,6 +25,7 @@ return function(p)
 	hl.bind(mod .. " + ALT + W", hl.dsp.exec_cmd(ipc .. "panel-toggle noctalia/wallhaven:browser"))
 	hl.bind(mod .. " + SHIFT + W", hl.dsp.exec_cmd(ipc .. "wallpaper-random"))
 	hl.bind(mod .. " + A", hl.dsp.exec_cmd(ipc .. "panel-toggle noctalia/notes:panel"))
+	hl.bind(mod .. " + G", hl.dsp.exec_cmd(ipc .. "panel-toggle daya/board:tasks"))
 
 	-- Custom Development Executions
 	hl.bind(mod .. " + C", hl.dsp.exec_cmd("pi-vision-panel"))

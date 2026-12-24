@@ -1,0 +1,401 @@
+--!nonstrict
+-- The goals panel. Shows the service's snapshot; every change is a command.
+
+local model = require("./lib/model.luau")
+
+local SCOPES = { "today", "tomorrow", "week" }
+local SCOPE_LABELS = { today = "Today", tomorrow = "Tomorrow", week = "This week" }
+
+local scope = "today"
+local draft = ""
+local inputRev = 0
+local expanded = nil -- slot (section-uuid) of the row showing its actions
+local editing = nil -- { slot, fresh } while renaming
+local showLater = false
+local showHelp = false
+local lastPaste = nil -- first line of the list just added, so it is offered once
+local seq = 0
+local isOpen = false
+local today = nil
+
+local render
+
+local function send(cmd)
+  seq += 1
+  cmd.seq = `{noctalia.nowMs()}-{seq}` -- makes every command a new value
+  noctalia.state.set("command", cmd)
+end
+
+local function act(cmd)
+  expanded, editing = nil, nil
+  send(cmd)
+  render()
+end
+
+-- ── Rows ─────────────────────────────────────────────────────────────────
+
+local function smallButton(key, text, onClick, variant)
+  return ui.button({
+    key = key, text = text, fontSize = 12, controlSize = "sm",
+    variant = variant or "outline", onClick = onClick,
+  })
+end
+
+local function actionBar(row, section, slot)
+  local id = row.uuid
+  local buttons = {}
+  local function add(name, text, onClick, variant)
+    table.insert(buttons, smallButton(`{name}-{slot}`, text, onClick, variant))
+  end
+  if not row.habit then
+    if section ~= "today" and section ~= "yesterday" then
+      add("today", "Today", function() act({ op = "move", uuid = id, section = section, scope = "today" }) end)
+    end
+    if section ~= "tomorrow" then
+      add("tomorrow", "Tomorrow", function() act({ op = "move", uuid = id, section = section, scope = "tomorrow" }) end)
+    end
+    local listed = row.weekly or row.deadline ~= nil
+    if not listed or row.planned then
+      add("week", if listed then "Not yet" else "Week", function() act({ op = "move", uuid = id, section = section, scope = "week" }) end)
+    end
+    add("star", if row.priority then "Unstar" else "Star", function() act({ op = "star", uuid = id, section = section }) end)
+  else
+    add("skip", "Skip this day", function() act({ op = "skip", uuid = id, section = section }) end)
+  end
+  add("rename", "Rename", function()
+    expanded, editing = nil, { slot = slot, fresh = false }
+    render()
+  end)
+  add("drop", if row.habit then "Drop habit" else "Delete", function() act({ op = "drop", uuid = id, section = section }) end, "destructive")
+  return ui.row({ key = "actions-" .. slot, gap = 6, align = "center", justify = "end" }, buttons)
+end
+
+local function suggestion(row, section, slot)
+  local id = row.uuid
+  local buttons = {
+    smallButton("smaller-" .. slot, "Make it smaller", function()
+      editing = { slot = slot, fresh = true }
+      render()
+    end),
+  }
+  if row.habit and row.recur == "daily" then
+    table.insert(buttons, smallButton("less-" .. slot, "Every other day", function()
+      act({ op = "change", uuid = id, section = section, recur = "2d" })
+    end))
+  end
+  table.insert(buttons, smallButton("letgo-" .. slot, "Drop it", function() act({ op = "drop", uuid = id, section = section }) end))
+  return ui.column({
+    key = "suggest-" .. slot, gap = 6, padding = 10, radius = 10, fill = "surface_variant/0.5",
+  }, {
+    ui.label({ text = "This one keeps slipping. Make it easier?", fontSize = 12, color = "on_surface_variant" }),
+    ui.row({ gap = 6 }, buttons),
+  })
+end
+
+local function goalRow(row, section)
+  local id = row.uuid
+  local slot = section .. "-" .. id
+  if editing and editing.slot == slot then
+    local fresh = editing.fresh
+    return ui.input({
+      key = `edit-{slot}-{fresh}`, value = row.text, focus = true, selectAll = true,
+      onSubmit = function(value) act({ op = "change", uuid = id, section = section, text = value, fresh = fresh }) end,
+    })
+  end
+
+  local muted = row.done
+  local children = {
+    ui.button({
+      key = "check-" .. slot,
+      glyph = if row.done then "square-check" else "square",
+      variant = "ghost", controlSize = "sm",
+      onClick = function() act({ op = "toggle", uuid = id, section = section }) end,
+    }),
+  }
+  if row.priority and not row.done then
+    table.insert(children, ui.glyph({ name = "star", size = 13, color = "primary" }))
+  end
+  table.insert(children, ui.label({
+    text = row.text, flexGrow = 1, maxLines = 2,
+    color = if muted then "on_surface_variant" else "on_surface",
+    fontWeight = if row.promoted and not row.done then "bold" else "normal",
+  }))
+  local note = model.note(row, section, today)
+  if note then
+    table.insert(children, ui.label({
+      text = note, fontSize = 11, maxLines = 1,
+      color = if row.urgent then "error" elseif row.promoted then "primary" else "on_surface_variant",
+    }))
+  end
+  if row.target then
+    table.insert(children, ui.label({
+      text = `{row.count}/{row.target}`, fontSize = 12, maxLines = 1,
+      color = if row.done then "primary" else "on_surface_variant",
+    }))
+    if row.count > 0 then
+      table.insert(children, ui.button({
+        key = "minus-" .. slot, glyph = "minus", variant = "ghost", controlSize = "sm",
+        onClick = function() send({ op = "count", uuid = id, section = section, delta = -1 }) end,
+      }))
+    end
+    if not row.done then
+      table.insert(children, ui.button({
+        key = "plus-" .. slot, glyph = "plus", variant = "ghost", controlSize = "sm",
+        onClick = function() send({ op = "count", uuid = id, section = section, delta = 1 }) end,
+      }))
+    end
+  end
+  local nextDay = (today or 0) + 1
+  if (section == "week" or section == "deadlines") and not row.done and row.planned ~= nextDay
+    and not (row.dueDay and row.dueDay <= nextDay) then
+    table.insert(children, ui.button({
+      key = "plan-" .. slot, glyph = "arrow-right", variant = "ghost", controlSize = "sm",
+      tooltip = "Do tomorrow",
+      onClick = function() act({ op = "move", uuid = id, section = section, scope = "tomorrow" }) end,
+    }))
+  end
+  if not row.done then
+    table.insert(children, ui.button({
+      key = "more-" .. slot, glyph = "dots", variant = "ghost", controlSize = "sm",
+      selected = expanded == slot,
+      onClick = function()
+        expanded = if expanded == slot then nil else slot
+        render()
+      end,
+    }))
+  end
+
+  local parts = { ui.row({ key = "line-" .. slot, gap = 6, align = "center" }, children) }
+  if row.target and not row.done then
+    table.insert(parts, ui.progress({ progress = math.min(1, row.count / row.target), height = 4 }))
+  end
+  if row.suggest then table.insert(parts, suggestion(row, section, slot)) end
+  if expanded == slot then table.insert(parts, actionBar(row, section, slot)) end
+  return ui.column({ key = "goal-" .. slot, gap = 4 }, parts)
+end
+
+-- ── Sections ─────────────────────────────────────────────────────────────
+
+local function heading(text, detail)
+  return ui.row({ align = "center" }, {
+    ui.label({ text = text, fontSize = 12, fontWeight = "bold", color = "primary", flexGrow = 1 }),
+    ui.label({ text = detail or "", fontSize = 12, color = "on_surface_variant" }),
+  })
+end
+
+local function section(out, key, title, detail, rows, empty)
+  if #rows == 0 and not empty then return end
+  local children = { heading(title, detail) }
+  for _, row in ipairs(rows) do table.insert(children, goalRow(row, key)) end
+  if #rows == 0 then
+    table.insert(children, ui.label({ text = empty, fontSize = 13, color = "on_surface_variant" }))
+  end
+  table.insert(out, ui.column({ key = "section-" .. key, gap = 4 }, children))
+end
+
+local function plural(n, word)
+  return `{n} {word}{if n == 1 then "" else "s"}`
+end
+
+local function sections(snap)
+  local out = {}
+  section(out, "yesterday", "YESTERDAY", "did you get to these?", snap.yesterday)
+  section(out, "today", "TODAY", if snap.total > 0 then `{snap.done}/{snap.total}` else snap.label,
+    snap.today, "Nothing planned. Add one thing that matters.")
+
+  section(out, "deadlines", "DEADLINES", "", snap.deadlines)
+
+  local habits = if snap.habitsTomorrow > 0 then `+ {plural(snap.habitsTomorrow, "habit")}` else ""
+  section(out, "tomorrow", "TOMORROW", habits, snap.tomorrow,
+    if scope == "tomorrow" then "Nothing yet. What matters tomorrow?" else nil)
+  section(out, "week", "THIS WEEK", if snap.daysLeft == 1 then "last day" else `{snap.daysLeft} days left`,
+    snap.week, "No weekly goals yet.")
+
+  if #snap.later > 0 then
+    if showLater then
+      section(out, "later", "LATER", "", snap.later)
+    end
+    table.insert(out, ui.button({
+      key = "later-toggle", variant = "ghost", controlSize = "sm", fontSize = 12, contentAlign = "start",
+      text = if showLater then "Hide later" else `Later ({#snap.later})`,
+      onClick = function()
+        showLater = not showLater
+        render()
+      end,
+    }))
+  end
+  return out
+end
+
+-- ── Help ─────────────────────────────────────────────────────────────────
+
+local function toggleHelp()
+  showHelp = not showHelp
+  inputRev += 1 -- focus the add box again when coming back
+  render()
+end
+
+local function helpGroup(title, rows)
+  local children = { heading(title) }
+  for _, row in ipairs(rows) do
+    table.insert(children, ui.row({ gap = 12, align = "start" }, {
+      ui.column({ width = 145, minWidth = 145 }, {
+        ui.label({ text = row[1], fontSize = 13, color = "on_surface" }),
+      }),
+      ui.label({ text = row[2], flexGrow = 1, fontSize = 13, maxLines = 3, color = "on_surface_variant" }),
+    }))
+  end
+  return ui.column({ gap = 6 }, children)
+end
+
+local function helpView()
+  local function time(key)
+    local value = noctalia.string.trim(noctalia.getConfig(key) or "")
+    return if value == "" then "off" else value
+  end
+  return ui.column({ flexGrow = 1, gap = 14 }, {
+    ui.row({ align = "center" }, {
+      ui.label({ text = "Help", fontSize = 16, fontWeight = "bold", flexGrow = 1 }),
+      ui.button({ key = "help-back", text = "Back", variant = "outline", controlSize = "sm", onClick = toggleHelp }),
+    }),
+    ui.scroll({ key = "help", flexGrow = 1, gap = 16 }, {
+      helpGroup("KEYS", {
+        { "Super+G", "Open or close this panel" },
+        { "Enter", "Add the goal" },
+        { "Ctrl+Tab", "Switch Today / Tomorrow / This week" },
+        { "F1, or ? and Enter", "Show this help" },
+        { "Escape", "Close" },
+      }),
+      helpGroup("ADDING", {
+        { "t Pack bag", "For tomorrow" },
+        { "w Revise 5 problems", "For this week" },
+        { "d Read 10 pages", "Habit, every day" },
+        { "DSA problems /20", "Counter up to 20" },
+        { "Call the bank !", "Starred" },
+        { "Essay @fri", "Deadline, end of Friday" },
+        { "Essay @30dec 17:00", "Deadline with a time. Also @30/12, @tomorrow" },
+        { "A copied list", "Choose This week to add every line at once" },
+      }),
+      helpGroup("BUTTONS", {
+        { "→", "Do it tomorrow. It stays in its own list too" },
+        { "+  −", "Count up or down" },
+        { "⋯", "Move, star, rename, skip or delete" },
+      }),
+      helpGroup("GOOD TO KNOW", {
+        { "Not finished?", "It carries over to the next day by itself" },
+        { "Missed a habit?", "Tick it under Yesterday the day after" },
+        { "Bold, at the top", "Missed or carried over 3 or more times" },
+        { "Reminders", `{time("morning")}, {time("evening")}, {time("night")}, and 3 hours before a deadline` },
+      }),
+    }),
+  })
+end
+
+local function addBox()
+  local options = {}
+  for _, name in ipairs(SCOPES) do table.insert(options, { label = SCOPE_LABELS[name], value = name }) end
+  -- A copied list of steps can be added in one go.
+  local paste = nil
+  if scope == "week" then
+    local lines = model.parseList(noctalia.clipboardText())
+    if #lines >= 2 and #lines <= 20 and lines[1] ~= lastPaste then
+      paste = ui.button({
+        key = "paste", glyph = "clipboard", text = `Add {#lines} copied lines, from "{lines[1]:sub(1, 30)}"`,
+        variant = "outline", controlSize = "sm", fontSize = 12,
+        onClick = function()
+          lastPaste = lines[1]
+          act({ op = "addList", text = table.concat(lines, "\n"), scope = "week" })
+        end,
+      })
+    end
+  end
+  local input = ui.input({
+      key = "add-" .. inputRev, value = draft, focus = true, flexGrow = 1,
+      placeholder = if scope == "week" then "Add a weekly goal, e.g. DSA problems /20"
+        else `Add a goal for {scope}, or a deadline: Essay @fri 17:00`,
+      onChange = function(value) draft = value end,
+      onSubmit = function(value)
+        if noctalia.string.trim(value) == "?" then
+          draft = ""
+          toggleHelp()
+          return
+        end
+        if not model.parseAdd(value, scope) then return end
+        send({ op = "add", text = value, scope = scope })
+        draft = ""
+        inputRev += 1 -- a fresh, focused input, ready for the next one
+        render()
+      end,
+    })
+  return ui.column({ gap = 8 }, {
+    ui.row({ gap = 6, align = "center" }, {
+      input,
+      ui.button({ key = "help-open", glyph = "help", variant = "ghost", tooltip = "Help (F1)", onClick = toggleHelp }),
+    }),
+    ui.segmented({
+      options = options,
+      selectedIndex = table.find(SCOPES, scope) - 1,
+      onChange = function(index)
+        scope = SCOPES[(tonumber(index) or 0) + 1] or "today"
+        render()
+      end,
+    }),
+    paste,
+  })
+end
+
+render = function()
+  if not isOpen then return end
+  if showHelp then
+    panel.render(helpView())
+    return
+  end
+  local snap = noctalia.state.get("snapshot")
+  local err = noctalia.state.get("error")
+  today = snap and snap.day
+  local body = {}
+  if err and err ~= "" then
+    table.insert(body, ui.label({ text = err, color = "error", maxLines = 4 }))
+  end
+  if snap then
+    for _, node in ipairs(sections(snap)) do table.insert(body, node) end
+  elseif #body == 0 then
+    table.insert(body, ui.label({ text = "Loading…", color = "on_surface_variant" }))
+  end
+  panel.render(ui.column({ flexGrow = 1, gap = 14 }, {
+    addBox(),
+    ui.scroll({ key = "list", flexGrow = 1, gap = 14 }, body),
+  }))
+end
+
+function onOpen(context)
+  isOpen = true
+  expanded, editing, showLater = nil, nil, false
+  showHelp = context == "help"
+  local snap = noctalia.state.get("snapshot")
+  local wanted = noctalia.state.get("open_scope")
+  noctalia.state.set("open_scope", "")
+  if table.find(SCOPES, context or "") then wanted = context end
+  scope = if table.find(SCOPES, wanted or "") then wanted
+    elseif snap and snap.evening then "tomorrow"
+    else "today"
+  inputRev += 1
+  render()
+  send({ op = "refresh" })
+end
+
+function onClose()
+  isOpen = false
+end
+
+function onKey(chord, pressed)
+  if chord == "F1" and pressed then
+    toggleHelp()
+  elseif chord == "ctrl+Tab" and pressed and not showHelp then
+    scope = SCOPES[table.find(SCOPES, scope) % #SCOPES + 1]
+    render()
+  end
+end
+
+noctalia.state.watch("snapshot", function() render() end)
+noctalia.state.watch("error", function() render() end)
