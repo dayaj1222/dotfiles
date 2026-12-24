@@ -604,5 +604,12 @@ test("sunday planning", function()
   eq({ #snap.week, find(snap.week, "b").nextWeek }, { 1, false }, "ordinary on monday")
 end)
 
+test("notification command is quoted", function()
+  local cmd = commands.notify({ title = "Due soon: it's $(x)", body = "• a\n`b`" }, "Plan", 12)
+  eq(cmd, "exec notify-send -a Board -t 0 -p -A default=Open -A 'open=Plan' -r 12 -- "
+    .. "'Due soon: it'\\''s $(x)' '• a\n`b`'", "quoting")
+  eq(commands.notify({ title = "a", body = "b" }, "Open"):find("-r ", 1, true), nil, "no replace id")
+end)
+
 print(`{passed} passed, {failed} failed`)
 if failed > 0 then error(`{failed} test(s) failed`) end

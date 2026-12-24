@@ -311,16 +311,31 @@ end
 
 -- Shows a reminder once `markSent` has recorded it. Held back, not lost,
 -- while Do Not Disturb is on.
-local function deliver(message, label, isSent, markSent)
+-- It stays on screen until closed; a newer one of the same kind replaces it.
+local shown = {} -- kind -> { id }
+
+local function showSticky(message, label, kind)
+  local previous = shown[kind]
+  local mine = { id = nil }
+  shown[kind] = mine
+  local started = noctalia.runStream(commands.notify(message, label, previous and previous.id), function(line)
+    line = noctalia.string.trim(line)
+    if not mine.id and tonumber(line) then
+      mine.id = tonumber(line)
+    elseif (line == "open" or line == "default") and shown[kind] == mine then
+      noctalia.state.set("open_scope", message.context)
+      noctalia.togglePanel("daya/board:tasks")
+    end
+  end)
+  if not started then noctalia.notify(message.title, message.body) end
+end
+
+local function deliver(message, label, kind, isSent, markSent)
   noctalia.runAsync({ "noctalia", "msg", "notification-dnd-status" }, function(result)
     if noctalia.string.trim(result.stdout or "") == "on" or isSent() then return end
     markSent()
     saveStore()
-    noctalia.notify(message.title, message.body, {
-      actions = { { id = "default", label = "Open" }, { id = "open", label = label } },
-      onAction = "onReminder",
-      context = message.context,
-    })
+    showSticky(message, label, kind)
   end)
 end
 
@@ -331,7 +346,7 @@ local function remind()
 
   local alert, due = model.deadlineAlert(now, snapshot, store.warned)
   if alert then
-    deliver(alert, "Open", function() return store.warned[due.uuid] == due.deadline end, function()
+    deliver(alert, "Open", due.uuid, function() return store.warned[due.uuid] == due.deadline end, function()
       local kept = { [due.uuid] = due.deadline }
       for _, row in ipairs(snapshot.deadlines) do kept[row.uuid] = kept[row.uuid] or store.warned[row.uuid] end
       store.warned = kept
@@ -352,13 +367,8 @@ local function remind()
     saveStore()
     return
   end
-  deliver(message, if message.context ~= "today" then "Plan" else "Open",
+  deliver(message, if message.context ~= "today" then "Plan" else "Open", "daily",
     function() return store.fired == key end, function() store.fired = key end)
-end
-
-function onReminder(_id, context)
-  noctalia.state.set("open_scope", context)
-  noctalia.togglePanel("daya/board:tasks")
 end
 
 -- Reminders wait until you are back at the keyboard.

@@ -111,4 +111,19 @@ function M.delete(uuids, outcome)
   return argv
 end
 
+local function quote(text)
+  return "'" .. text:gsub("'", "'\\''") .. "'"
+end
+
+-- A notification that stays until it is closed (timeout 0). Prints its id, then
+-- the action when one is clicked. This one is a shell string because
+-- noctalia.runStream takes nothing else, so every value is quoted.
+function M.notify(message, label, replaceId)
+  local parts = { "exec notify-send -a Board -t 0 -p",
+    "-A default=Open", "-A " .. quote("open=" .. label) }
+  if replaceId then table.insert(parts, "-r " .. replaceId) end
+  table.insert(parts, "-- " .. quote(message.title) .. " " .. quote(message.body))
+  return table.concat(parts, " ")
+end
+
 return M

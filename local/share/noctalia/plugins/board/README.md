@@ -22,6 +22,7 @@ Daily and weekly goals in a small panel, stored in TaskWarrior.
 Rules (constants at the top of `lib/model.luau`):
 - The day changes at 4:00. Yesterday's open habits stay tickable for one more day, then count as missed.
 - Days this machine was never on are not counted.
+- Reminders stay on screen until closed; a new daily one replaces the last.
 - One extra warning 3 hours before a deadline.
 - `scheduled` = the day you plan to do it, `due` = a real deadline (or the end of a weekly goal's week).
 - 3+ misses in 7 days (or 3+ carry-overs) pushes a goal to the top, three at most.

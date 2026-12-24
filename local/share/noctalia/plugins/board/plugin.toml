@@ -4,7 +4,7 @@ version = "2.0.0"
 plugin_api = 63
 author = "daya"
 license = "MIT"
-dependencies = ["task"]
+dependencies = ["task", "notify-send"]
 icon = "checklist"
 description = "Daily and weekly goals on top of TaskWarrior, with gentle reminders."
 
