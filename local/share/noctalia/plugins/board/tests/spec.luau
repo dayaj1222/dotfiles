@@ -552,5 +552,57 @@ test("schedule command", function()
   eq(argv[#argv - 1], "scheduled:", "cleared")
 end)
 
+test("month and week targets", function()
+  eq({ model.monthRange(D(2026, 12, 24)) }, { D(2026, 12, 1), D(2026, 12, 31) }, "december")
+  eq({ model.monthRange(D(2026, 12, 24), 1) }, { D(2027, 1, 1), D(2027, 1, 31) }, "over new year")
+  eq({ model.monthRange(D(2028, 1, 31), 1) }, { D(2028, 2, 1), D(2028, 2, 29) }, "leap february")
+  eq(model.monthTarget(D(2026, 12, 21)), D(2026, 12, 31), "11 days left: this month")
+  eq(model.monthTarget(D(2026, 12, 22)), D(2027, 1, 31), "10 days left: next month")
+  eq(model.weekTarget(D(2026, 12, 26)), D(2026, 12, 27), "saturday: this week")
+  eq(model.weekTarget(D(2026, 12, 27)), D(2027, 1, 3), "sunday: next week, across the year")
+  eq(model.parseAdd("m Solve DP /40", "today", TODAY), { scope = "month", text = "Solve DP", target = 40, priority = false }, "m prefix")
+  local argv = commands.add({ scope = "month", text = "x" }, D(2027, 1, 5))
+  eq({ has(argv, "+month"), has(argv, "due:2027-01-31T23:59:59") }, { true, true }, "add monthly")
+  textLast(argv, "x", "month")
+end)
+
+test("monthly goals", function()
+  local now = at(2027, 1, 11, 12) -- 21 days left
+  local function goal(uuid, day, fields)
+    local y, m, d = model.civilFromDay(day)
+    local t = task(uuid, { tags = { "month" }, due = stamp(at(y, m, d, 23, 59, 59)) })
+    for k, v in pairs(fields or {}) do t[k] = v end
+    return t
+  end
+  local jan, dec, feb = D(2027, 1, 31), D(2026, 12, 31), D(2027, 2, 28)
+  local snap = build({
+    goal("old", dec), goal("plain", jan), goal("next", feb),
+    goal("paced", jan, { goal_target = 40, goal_done = 13 }),
+    goal("done", jan, { status = "completed", ["end"] = stamp(at(2027, 1, 3, 12)) }),
+    goal("doneDec", dec, { status = "completed", ["end"] = stamp(at(2026, 12, 30, 12)) }),
+  }, nil, now)
+  eq(ids(snap.month), { "old", "paced", "plain", "next", "done" }, "listed")
+  eq({ #snap.today, #snap.tomorrow, #snap.deadlines, #snap.later }, { 0, 0, 0, 0 }, "only in the month list")
+  eq(snap.monthDaysLeft, 21, "days left")
+  local function note(id) return model.note(find(snap.month, id), "month", snap.day) end
+  eq({ note("old"), note("next"), note("paced") }, { "from December", "for February", "9 a week to finish" }, "notes")
+  eq({ note("plain"), note("done") }, {}, "no note")
+end)
+
+test("sunday planning", function()
+  local sunday = at(2026, 12, 27, 19)
+  local function weekly(uuid, y, m, d) return task(uuid, { tags = { "week" }, due = stamp(at(y, m, d, 23, 59, 59)) }) end
+  local month = task("Finish DP", { tags = { "month" }, due = stamp(at(2026, 12, 31, 23, 59, 59)) })
+  local snap = build({ weekly("a", 2026, 12, 27), month }, nil, sunday)
+  eq(model.reminder("evening", snap), { title = "Plan next week", context = "week",
+    body = "This month:\n• Finish DP\n1 left over from this week.\nJanuary is close: pick 2 to 4 goals for it." }, "message")
+  snap = build({ weekly("a", 2026, 12, 27), weekly("b", 2027, 1, 3) }, nil, sunday)
+  eq(ids(snap.week), { "a", "b" }, "next week is visible on sunday")
+  eq(model.note(find(snap.week, "b"), "week", snap.day), "next week", "note")
+  eq(model.reminder("evening", snap), nil, "quiet once planned")
+  snap = build({ weekly("b", 2027, 1, 3) }, nil, at(2026, 12, 28, 12))
+  eq({ #snap.week, find(snap.week, "b").nextWeek }, { 1, false }, "ordinary on monday")
+end)
+
 print(`{passed} passed, {failed} failed`)
 if failed > 0 then error(`{failed} test(s) failed`) end

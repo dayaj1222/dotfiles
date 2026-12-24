@@ -3,8 +3,8 @@
 
 local model = require("./lib/model.luau")
 
-local SCOPES = { "today", "tomorrow", "week" }
-local SCOPE_LABELS = { today = "Today", tomorrow = "Tomorrow", week = "This week" }
+local SCOPES = { "today", "tomorrow", "week", "month" }
+local SCOPE_LABELS = { today = "Today", tomorrow = "Tomorrow", week = "Week", month = "Month" }
 
 local scope = "today"
 local draft = ""
@@ -48,14 +48,14 @@ local function actionBar(row, section, slot)
     table.insert(buttons, smallButton(`{name}-{slot}`, text, onClick, variant))
   end
   if not row.habit then
-    if section ~= "today" and section ~= "yesterday" then
+    if section ~= "today" and section ~= "yesterday" and section ~= "month" then
       add("today", "Today", function() act({ op = "move", uuid = id, section = section, scope = "today" }) end)
     end
-    if section ~= "tomorrow" then
+    if section ~= "tomorrow" and section ~= "month" then
       add("tomorrow", "Tomorrow", function() act({ op = "move", uuid = id, section = section, scope = "tomorrow" }) end)
     end
     local listed = row.weekly or row.deadline ~= nil
-    if not listed or row.planned then
+    if section ~= "month" and (not listed or row.planned) then
       add("week", if listed then "Not yet" else "Week", function() act({ op = "move", uuid = id, section = section, scope = "week" }) end)
     end
     add("star", if row.priority then "Unstar" else "Star", function() act({ op = "star", uuid = id, section = section }) end)
@@ -211,6 +211,9 @@ local function sections(snap)
   section(out, "week", "THIS WEEK", if snap.daysLeft == 1 then "last day" else `{snap.daysLeft} days left`,
     snap.week, "No weekly goals yet.")
 
+  section(out, "month", "THIS MONTH", plural(snap.monthDaysLeft, "day") .. " left", snap.month,
+    "No monthly goals yet. Pick 2 to 4 outcomes.")
+
   if #snap.later > 0 then
     if showLater then
       section(out, "later", "LATER", "", snap.later)
@@ -262,19 +265,20 @@ local function helpView()
       helpGroup("KEYS", {
         { "Super+G", "Open or close this panel" },
         { "Enter", "Add the goal" },
-        { "Ctrl+Tab", "Switch Today / Tomorrow / This week" },
+        { "Ctrl+Tab", "Switch Today / Tomorrow / Week / Month" },
         { "F1, or ? and Enter", "Show this help" },
         { "Escape", "Close" },
       }),
       helpGroup("ADDING", {
         { "t Pack bag", "For tomorrow" },
         { "w Revise 5 problems", "For this week" },
+        { "m Solve DP /40", "For the month. After about the 20th: next month" },
         { "d Read 10 pages", "Habit, every day" },
         { "DSA problems /20", "Counter up to 20" },
         { "Call the bank !", "Starred" },
         { "Essay @fri", "Deadline, end of Friday" },
         { "Essay @30dec 17:00", "Deadline with a time. Also @30/12, @tomorrow" },
-        { "A copied list", "Choose This week to add every line at once" },
+        { "A copied list", "Choose Week to add every line at once" },
       }),
       helpGroup("BUTTONS", {
         { "→", "Do it tomorrow. It stays in its own list too" },
@@ -282,6 +286,7 @@ local function helpView()
         { "⋯", "Move, star, rename, skip or delete" },
       }),
       helpGroup("GOOD TO KNOW", {
+        { "Sunday", "Weekly goals you add are for the coming week" },
         { "Not finished?", "It carries over to the next day by itself" },
         { "Missed a habit?", "Tick it under Yesterday the day after" },
         { "Bold, at the top", "Missed or carried over 3 or more times" },
@@ -311,7 +316,9 @@ local function addBox()
   end
   local input = ui.input({
       key = "add-" .. inputRev, value = draft, focus = true, flexGrow = 1,
-      placeholder = if scope == "week" then "Add a weekly goal, e.g. DSA problems /20"
+      placeholder = if scope == "month"
+          then `Goal for {if today then model.monthName(model.monthTarget(today)) else "the month"}, e.g. Solve DP problems /40`
+        elseif scope == "week" then "Add a weekly goal, e.g. DSA problems /20"
         else `Add a goal for {scope}, or a deadline: Essay @fri 17:00`,
       onChange = function(value) draft = value end,
       onSubmit = function(value)

@@ -193,7 +193,7 @@ local function find(uuid, wanted)
   for _, row in ipairs(if wanted then snapshot[wanted] or {} else {}) do
     if row.uuid == uuid then return row, wanted end
   end
-  for _, section in ipairs({ "yesterday", "today", "deadlines", "tomorrow", "week", "later" }) do
+  for _, section in ipairs({ "yesterday", "today", "deadlines", "tomorrow", "week", "month", "later" }) do
     for _, row in ipairs(snapshot[section]) do
       if row.uuid == uuid then return row, section end
     end
@@ -239,6 +239,7 @@ local function plan(cmd, today)
     if row.done then return { commands.reopen(row.uuid, count) } end
     return { commands.count(row.uuid, count) }
   elseif cmd.op == "move" then
+    if row.monthly then return nil end
     local listed = section == "week" or section == "deadlines"
     local slips = if listed then row.savedSlips else row.slips
     -- Pushing today's goal onwards counts as one slip; planning ahead does not.
@@ -351,7 +352,7 @@ local function remind()
     saveStore()
     return
   end
-  deliver(message, if slot == "night" then "Plan" else "Open",
+  deliver(message, if message.context ~= "today" then "Plan" else "Open",
     function() return store.fired == key end, function() store.fired = key end)
 end
 

@@ -66,6 +66,28 @@ function M.weekEnd(day) -- the Sunday of this week
   return day + 7 - M.weekday(day)
 end
 
+-- The week new weekly goals are for. On Sunday that is the coming week, so
+-- planning on Sunday does not create goals that end the same night.
+function M.weekTarget(day)
+  return M.weekEnd(if M.weekday(day) == 7 then day + 1 else day)
+end
+
+-- First and last day of the month `offset` months from the one holding `day`.
+function M.monthRange(day, offset)
+  local y, m = M.civilFromDay(day)
+  local index = y * 12 + (m - 1) + (offset or 0)
+  return M.dayFromCivil(index // 12, index % 12 + 1, 1),
+    M.dayFromCivil((index + 1) // 12, (index + 1) % 12 + 1, 1) - 1
+end
+
+M.NEXT_MONTH_FROM = 10 -- days left at which new monthly goals mean next month
+
+function M.monthTarget(day)
+  local _, last = M.monthRange(day)
+  if last - day + 1 <= M.NEXT_MONTH_FROM then _, last = M.monthRange(day, 1) end
+  return last
+end
+
 -- Local end-of-day stamp in the form TaskWarrior accepts.
 function M.dueArg(day)
   local y, m, d = M.civilFromDay(day)
@@ -74,6 +96,14 @@ end
 
 local NAMES = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
 local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+
+local LONG_MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August",
+  "September", "October", "November", "December" }
+
+function M.monthName(day)
+  local _, m = M.civilFromDay(day)
+  return LONG_MONTHS[m]
+end
 
 function M.dayLabel(day)
   local _, m, d = M.civilFromDay(day)
@@ -159,13 +189,13 @@ function M.parseDay(word, today)
   return valid(thisYear + 1)
 end
 
-local PREFIX = { w = "week", t = "tomorrow", d = "habit" }
+local PREFIX = { w = "week", t = "tomorrow", d = "habit", m = "month" }
 
 -- "OS assignment @fri 17:00" adds a deadline; without a time, the end of that day.
 -- "w Solve DSA problems /20 !" -> { scope, text, target, priority } or nil.
 function M.parseAdd(input, scope, today)
   local text = tostring(input or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
-  local prefix, rest = text:match("^([wtd]) (.+)$")
+  local prefix, rest = text:match("^([wtdm]) (.+)$")
   if prefix then
     scope, text = PREFIX[prefix], rest
   end
@@ -274,9 +304,12 @@ function M.build(tasks, now, cfg, store)
     tomorrowLabel = M.dayLabel(today + 1),
     daysLeft = sunday - today + 1,
     evening = minute >= cfg.eveningMinute or minute < cfg.dayStart * 60,
-    yesterday = {}, today = {}, deadlines = {}, tomorrow = {}, week = {}, later = {},
+    yesterday = {}, today = {}, deadlines = {}, tomorrow = {}, week = {}, month = {}, later = {},
     habitsTomorrow = 0,
   }
+  local monthFirst, monthLast = M.monthRange(today)
+  snap.monthDaysLeft = monthLast - today + 1
+  local weekLimit = M.weekTarget(today)
   local stale = {}
   -- Collected first: an instance can be listed before its template.
   local dailyHabits = {}
@@ -329,6 +362,23 @@ function M.build(tasks, now, cfg, store)
       elseif day == today + 1 and not done and not dailyHabits[t.parent] then
         snap.habitsTomorrow += 1
       end
+    elseif hasTag(t, "month") then
+      -- Monthly goals guide the weekly ones; they are never put on a day.
+      row.monthly = true
+      if done then
+        if endDay and endDay >= monthFirst then table.insert(snap.month, row) end
+      else
+        if day and day > monthLast then
+          row.monthNote = "for " .. M.monthName(day)
+        elseif day and day < monthFirst then
+          row.monthNote = "from " .. M.monthName(day)
+        elseif row.target then
+          local left = row.target - row.count
+          local pace = math.ceil(left * 7 / snap.monthDaysLeft)
+          row.monthNote = if pace >= left then `{left} to go` else `{pace} a week to finish`
+        end
+        table.insert(snap.month, row)
+      end
     else
       -- "scheduled" is the day you plan to do something; "due" is a deadline
       -- (or, for weekly goals, the end of their week) and is never moved.
@@ -365,7 +415,8 @@ function M.build(tasks, now, cfg, store)
       if row.weekly then
         if done then
           if endDay and endDay >= monday then table.insert(snap.week, row) end
-        elseif day == nil or day <= sunday then
+        elseif day == nil or day <= weekLimit then
+          row.nextWeek = day ~= nil and day > sunday
           if day and day < monday then row.slips = (monday - day + 6) // 7 end
           table.insert(snap.week, row)
         else
@@ -400,7 +451,7 @@ function M.build(tasks, now, cfg, store)
     row.suggest = not row.done and today - since >= M.SUGGEST_AFTER
   end
 
-  for _, key in ipairs({ "yesterday", "today", "deadlines", "tomorrow", "week", "later" }) do
+  for _, key in ipairs({ "yesterday", "today", "deadlines", "tomorrow", "week", "month", "later" }) do
     sortRows(snap[key])
     for _, row in ipairs(snap[key]) do
       if row.day == math.huge then row.day = nil end
@@ -434,9 +485,11 @@ function M.note(row, section, today)
       if row.planned == today + 1 then return "tomorrow" end
       if row.planned <= today then return "today" end
     end
+    if row.nextWeek then return "next week" end
     if row.slips > 0 then return "from last week" end
     return nil
   end
+  if section == "month" then return row.monthNote end
   if section == "deadlines" then return row.dueText end
   if row.deadline then return if row.dueWhen == "overdue" then "overdue" else "due " .. row.dueWhen end
   if section == "later" then return row.dayLabel end
@@ -501,6 +554,30 @@ function M.deadlineAlert(now, snap, warned)
   return nil
 end
 
+-- Sunday evening: plan the coming week, unless that has been done already.
+function M.weekPlan(snap)
+  local leftover = 0
+  for _, row in ipairs(snap.week) do
+    if row.nextWeek then return nil end
+    if not row.done then leftover += 1 end
+  end
+  local lines = {}
+  local goals = openTitles(snap.month, 4)
+  if goals ~= "" then table.insert(lines, "This month:\n" .. goals) end
+  if leftover > 0 then table.insert(lines, `{leftover} left over from this week.`) end
+  if snap.open > 0 then table.insert(lines, `{snap.open} still open today.`) end
+  if snap.monthDaysLeft <= M.NEXT_MONTH_FROM then
+    local _, last = M.monthRange(snap.day, 1)
+    local set = false
+    for _, row in ipairs(snap.month) do
+      if row.day and row.day >= last then set = true end
+    end
+    if not set then table.insert(lines, `{M.monthName(last)} is close: pick 2 to 4 goals for it.`) end
+  end
+  if #lines == 0 then lines[1] = "Pick 7 to 10 things you can each finish in one sitting." end
+  return { title = "Plan next week", body = table.concat(lines, "\n"), context = "week" }
+end
+
 -- { title, body } for a slot, or nil when there is nothing worth saying.
 function M.reminder(slot, snap)
   if slot == "night" then
@@ -517,6 +594,10 @@ function M.reminder(slot, snap)
     if snap.open > 0 then body ..= ` {snap.open} still open today will carry over.` end
     for _, line in ipairs(comingUp(snap)) do body ..= "\n" .. line end
     return { title = "Plan tomorrow", body = body, context = "tomorrow" }
+  end
+  if slot == "evening" and M.weekday(snap.day) == 7 then
+    local plan = M.weekPlan(snap)
+    if plan then return plan end
   end
   local lines = if slot == "morning" then comingUp(snap) else {}
   if snap.open == 0 and #lines == 0 then return nil end

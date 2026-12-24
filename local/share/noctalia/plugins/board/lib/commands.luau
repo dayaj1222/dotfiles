@@ -23,13 +23,14 @@ end
 
 function M.export()
   return cmd("nothing", "rc.json.array=on",
-    "(", "status:pending", "or", "status:waiting", "or", "status:recurring", "or", "modified.after:now-30d", ")",
+    "(", "status:pending", "or", "status:waiting", "or", "status:recurring", "or", "modified.after:now-45d", ")",
     "export")
 end
 
 local function dayFor(scope, today)
   if scope == "tomorrow" then return today + 1 end
-  if scope == "week" then return model.weekEnd(today) end
+  if scope == "week" then return model.weekTarget(today) end
+  if scope == "month" then return model.monthTarget(today) end
   return today
 end
 
@@ -44,12 +45,13 @@ function M.add(goal, today)
     table.insert(argv, "due:" .. goal.due)
     goal = table.clone(goal)
     goal.scope = "deadline"
-  elseif goal.scope == "week" or goal.scope == "habit" then
+  elseif goal.scope == "week" or goal.scope == "month" or goal.scope == "habit" then
     table.insert(argv, model.dueArg(dayFor(goal.scope, today)))
   else
     table.insert(argv, scheduledArg(dayFor(goal.scope, today)))
   end
   if goal.scope == "week" then table.insert(argv, "+week") end
+  if goal.scope == "month" then table.insert(argv, "+month") end
   if goal.scope == "habit" then
     table.insert(argv, "+habit")
     table.insert(argv, "recur:" .. (goal.recur or "daily"))
