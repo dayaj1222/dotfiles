@@ -82,7 +82,6 @@ hl.window_rule({
 	float = true,
 	border_size = 3,
 })
-
 -- Pavucontrol
 hl.window_rule({
 	name = "Pavucontrol",
@@ -93,12 +92,24 @@ hl.window_rule({
 	center = true,
 })
 
--- Generic floating class
+-- Generic floating class or window title
 hl.window_rule({
 	name = "floating-class",
-	match = { class = "floating" },
+	match = {
+		class = "floating",
+	},
 	float = true,
 	size = "1000 700",
+	border_size = 2,
+	center = true,
+})
+-- Floating for pygame
+hl.window_rule({
+	name = "pygame",
+	match = {
+		class = "pygame",
+	},
+	float = true,
 	border_size = 2,
 	center = true,
 })
@@ -195,6 +206,19 @@ hl.window_rule({
 	},
 	float = true,
 	size = "1000 700",
+	center = true,
+	border_size = 2,
+})
+
+-- Little Zen: Zen's small popup window for links from other apps and quick
+-- lookups. Its title is "Little Zen" or "<page> — Little Zen".
+hl.window_rule({
+	name = "zen-little-window",
+	match = {
+		class = "^zen$",
+		initial_title = ".*Little Zen$",
+	},
+	float = true,
 	center = true,
 	border_size = 2,
 })

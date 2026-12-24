@@ -23,16 +23,14 @@ return function(c)
 			inactive_opacity = 1.0,
 
 			shadow = {
-				enabled = false,
+				enabled = true,
 				range = 8,
 				render_power = 3,
 				color = c.color0,
 			},
 
-			-- Idle-RAM trim: nothing here is translucent (both opacities are 1.0),
-			-- so blur only burns GPU/CPU. Re-enable if you add window transparency.
 			blur = {
-				enabled = false,
+				enabled = true,
 				size = 5,
 				passes = 2,
 				vibrancy = 0.17,
@@ -50,6 +48,10 @@ return function(c)
 		misc = {
 			force_default_wallpaper = 0,
 			disable_hyprland_logo = true,
+			disable_splash_rendering = true,
+		},
+		cursor = {
+			no_hardware_cursors = 0,
 		},
 	})
 end

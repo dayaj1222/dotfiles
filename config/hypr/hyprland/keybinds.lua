@@ -9,6 +9,9 @@ return function(p)
 	hl.bind(mod .. " + Return", hl.dsp.exec_cmd(p.term))
 	hl.bind(mod .. " + SHIFT + Return", hl.dsp.exec_cmd("kitty-single --class floating"))
 	hl.bind(mod .. " + B", hl.dsp.exec_cmd(p.browser))
+	-- Little Zen from any app: Zen's own Alt+L is not global on Linux, so
+	-- forward it to the running Zen window.
+	hl.bind(mod .. " + SHIFT + B", hl.dsp.send_shortcut({ mods = "ALT", key = "L", window = "class:^zen$" }))
 	hl.bind(mod .. " + E", hl.dsp.exec_cmd(p.editor))
 	hl.bind(mod .. " + N", hl.dsp.exec_cmd(p.fileManager))
 	hl.bind(mod .. " + Q", hl.dsp.window.close())
@@ -54,7 +57,8 @@ return function(p)
 
 	-- Focus Navigation (Vim & Arrow Mapping)
 	hl.bind(mod .. " + H", hl.dsp.focus({ direction = "l" }))
-	hl.bind(mod .. " + J", hl.dsp.focus({ direction = "d" }))
+	-- Notes folder in nvim (focus down stays on SUPER + Down)
+	hl.bind(mod .. " + J", hl.dsp.exec_cmd(p.editor .. " ~/Notes"))
 	hl.bind(mod .. " + K", hl.dsp.focus({ direction = "u" }))
 	hl.bind(mod .. " + L", hl.dsp.focus({ direction = "r" }))
 
@@ -125,4 +129,19 @@ return function(p)
 	-- ─────────────────────────
 
 	hl.bind(mod .. " + SHIFT + A", hl.dsp.exec_cmd(ipc .. "plugin daya/vision-assistant:service all capture"))
+
+	-- ─────────────────────────
+	-- Voice Typing (voxtype): hold to record, release to transcribe
+	-- ─────────────────────────
+
+	-- Start/stop the daemon on demand (the service is not enabled at login)
+	hl.bind(
+		mod .. " + SHIFT + X",
+		hl.dsp.exec_cmd(
+			"if systemctl --user is-active --quiet voxtype; then systemctl --user stop voxtype && notify-send Voxtype Stopped; "
+				.. "else systemctl --user start voxtype && notify-send Voxtype Started; fi"
+		)
+	)
+	hl.bind(mod .. " + X", hl.dsp.exec_cmd("voxtype record start"))
+	hl.bind(mod .. " + X", hl.dsp.exec_cmd("voxtype record stop"), { release = true })
 end

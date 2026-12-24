@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# On-demand libvirt (run as: vm up|status|down) for virt-manager. Nothing is enabled at boot.
+#   vm.sh up      start the system libvirt sockets and the "vms" pool
+#   vm.sh status  show daemon state, pool, and domains
+#   vm.sh down    shut down win11 if running, then stop libvirt again
+# Log lines go to stderr and to $XDG_STATE_HOME/vm/vm.log.
+set -euo pipefail
+
+URI="qemu:///system"
+POOL="vms"
+DOMAIN="win11"
+SOCKETS=(virtqemud.socket virtnetworkd.socket virtstoraged.socket)
+SERVICES=(virtqemud.service virtnetworkd.service virtstoraged.service)
+
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/vm"
+LOG_FILE="$LOG_DIR/vm.log"
+mkdir -p "$LOG_DIR"
+
+log() {
+  local level="$1"; shift
+  local line
+  line="$(date '+%F %T') [$level] $*"
+  echo "$line" >&2
+  echo "$line" >> "$LOG_FILE"
+}
+
+info() { log INFO "$@"; }
+warn() { log WARN "$@"; }
+die()  { log ERROR "$@"; exit 1; }
+
+# Log the failing command and line number if anything unexpected fails.
+trap 'log ERROR "command failed (exit $?) at line $LINENO: $BASH_COMMAND"' ERR
+
+virsh_sys() { sudo virsh -c "$URI" "$@"; }
+
+domain_running() {
+  virsh_sys domstate "$DOMAIN" 2>/dev/null | grep -q '^running'
+}
+
+start_libvirt() {
+  info "Starting sockets: ${SOCKETS[*]}"
+  sudo systemctl start "${SOCKETS[@]}"
+  for s in "${SOCKETS[@]}"; do
+    systemctl is-active --quiet "$s" && info "  active: $s" || die "failed to start $s (see: journalctl -u $s)"
+  done
+}
+
+start_pool() {
+  if virsh_sys pool-info "$POOL" 2>/dev/null | grep -q 'State:.*running'; then
+    info "Pool '$POOL' already active"
+  else
+    info "Starting pool '$POOL'"
+    virsh_sys pool-start "$POOL" || warn "pool-start '$POOL' failed (pool may not exist)"
+  fi
+  virsh_sys pool-refresh "$POOL" >/dev/null 2>&1 || warn "pool-refresh '$POOL' failed"
+}
+
+cmd_up() {
+  info "== vm up =="
+  start_libvirt
+  start_pool
+  info "libvirt is up. Open virt-manager and connect to QEMU/KVM."
+}
+
+cmd_status() {
+  info "== vm status =="
+  for s in "${SOCKETS[@]}"; do
+    info "  $(systemctl is-active "$s" 2>/dev/null || true): $s"
+  done
+  virsh_sys pool-info "$POOL" 2>&1 | sed 's/^/  /' || warn "could not read pool '$POOL'"
+  virsh_sys list --all 2>&1 | sed 's/^/  /' || warn "could not list domains"
+}
+
+cmd_down() {
+  info "== vm down =="
+  if domain_running; then
+    info "Shutting down $DOMAIN (waits up to 2 minutes)"
+    virsh_sys shutdown "$DOMAIN"
+    for _ in $(seq 1 60); do
+      domain_running || break
+      sleep 2
+    done
+    domain_running && warn "$DOMAIN is still running; stopping libvirt anyway"
+  else
+    info "$DOMAIN is not running"
+  fi
+  info "Stopping sockets and services"
+  sudo systemctl stop "${SOCKETS[@]}" "${SERVICES[@]}" 2>/dev/null || warn "some units did not stop cleanly"
+  info "libvirt stopped."
+}
+
+case "${1:-}" in
+  up)     cmd_up ;;
+  status) cmd_status ;;
+  down)   cmd_down ;;
+  *)      die "usage: vm {up|status|down}" ;;
+esac

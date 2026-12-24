@@ -1,0 +1,39 @@
+#!/bin/bash
+# vm-session: run libvirt/QEMU temporarily, with nothing enabled at boot.
+# Usage: vm-session start | stop | status
+set -e
+
+# Minimal set. Socket activation starts virtqemud.service on demand,
+# so we never start/enable the service directly.
+UNITS="virtqemud.socket virtqemud-ro.socket virtqemud-admin.socket virtstoraged.socket virtlogd.socket virtlockd.socket"
+SERVICES="virtqemud.service virtstoraged.service virtlogd.service virtlockd.service"
+
+case "${1:-}" in
+  start)
+    # One-time debloat: remove the permanent enables we created earlier.
+    # After this, nothing starts on boot. Harmless to repeat.
+    sudo systemctl disable virtqemud virtqemud.socket virtqemud-ro.socket virtqemud-admin.socket virtstoraged.socket virtlogd.socket virtlockd.socket 2>/dev/null || true
+    # Temporary start (lost on reboot, which is the point).
+    sudo systemctl start $UNITS
+    echo "--- status ---"
+    systemctl is-active $UNITS
+    echo "--- test ---"
+    virsh -c qemu:///system list --all
+    echo "OK: virt-manager will now connect. Run 'vm-session stop' when done."
+    ;;
+  stop)
+    sudo systemctl stop $SERVICES $UNITS 2>/dev/null || true
+    echo "--- status ---"
+    systemctl is-active $UNITS || true
+    echo "OK: all libvirt sockets stopped. Nothing will autostart on boot."
+    ;;
+  status)
+    systemctl is-enabled virtqemud virtqemud.socket virtlogd.socket virtlockd.socket 2>/dev/null || true
+    echo "---"
+    systemctl is-active $UNITS || true
+    ;;
+  *)
+    echo "Usage: vm-session start | stop | status" >&2
+    exit 1
+    ;;
+esac

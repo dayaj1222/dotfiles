@@ -1,0 +1,12 @@
+[Unit]
+Description=Throttle the MX350 by TMEM temperature (stand-in for Dell EC GPU power signals)
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/lib/gpu-thermal-guard/gpu-thermal-guard.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

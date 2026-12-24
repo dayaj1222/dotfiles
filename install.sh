@@ -17,8 +17,7 @@ WALLPAPER_TARGET="$HOME/Pictures/wallpapers"
 
 # Packages to install with paru (edit as needed)
 apps=(
-rclone btop kitty nvim ripgrep p7zip hyprland hypridle hyprlock hyprpwcenter hyprsunset hyprqt6engine xdg-desktop-portal-hyprland python uv mpv swappy xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk slurp imagemagick grim ttf-jetbrains-mono-nerd power-profiles-daemon brightnessctl pipewire pipewire-pulse wireplumber pavucontrol noto-fonts noto-fonts-emoji fish starship libnotify yazi unzip lazygit fd fzf wl-clipboard cliphist catppuccin-gtk-theme-mocha papirus-icon-theme kvantummanager fwupd ly vimix-cursors
-)
+rclone btop cava imv zen-browser-bin kitty nvim ripgrep p7zip hyprland hypridle hyprlock hyprpwcenter hyprsunset hyprqt6engine xdg-desktop-portal-hyprland python uv mpv swappy xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk slurp imagemagick grim ttf-jetbrains-mono-nerd power-profiles-daemon brightnessctl pipewire pipewire-pulse wireplumber pavucontrol noto-fonts noto-fonts-emoji fish starship libnotify yazi unzip lazygit fd fzf wl-clipboard cliphist papirus-icon-theme kvantummanager fwupd ly)
 
 # Packages to install with uv (edit as needed)
 uv_apps=(
@@ -27,7 +26,7 @@ uv_apps=(
 
 # ----- Setup -----
 timestamp=$(date +"%Y%m%d_%H%M%S")
-backup_dir="$HOME/.dotfiles_backup_$timestamp"
+backup_dir="$HOME/Backups/dotfiles-links/$timestamp"
 
 # Create symlink with backup of existing target
 link_safe() {
@@ -89,18 +88,48 @@ echo ""
 echo "Setting up config directories..."
 mkdir -p "$CONFIG_DIR"
 
-# Only these are linked. Add a name here to manage another app's config.
-ESSENTIAL_APPS=(
-  hypr noctalia fish kitty nvim yazi mpv zathura swappy git
+# ly login manager config lives in /etc (root-owned). Run with --system to copy it.
+# Enabling the ly service is left manual; check the unit name with: systemctl list-unit-files | grep ly
+if [[ "${1:-}" == "--system" ]]; then
+  echo ""
+  echo "Installing ly config to /etc/ly (needs sudo)..."
+  sudo install -m 644 "$DOTFILES_DIR/system/ly/config.ini" /etc/ly/config.ini
+  echo "Done. Enable ly manually after verifying the service name."
+fi
+
+# Thermal setup (Dell Inspiron 15 3511 gaming shutdowns): thermald with Dell rules,
+# TLP profile, GPU thermal guard. Needs sudo. See system/thermal/README.md.
+if [[ " $* " == *" --thermal "* ]]; then
+  echo ""
+  "$DOTFILES_DIR/system/thermal/install.sh"
+fi
+
+# Exact-location links, as "<path in repo>|<target>".
+# Whole folders are linked so each app keeps regenerating its own files inside them.
+# GTK 3/4 folders are mostly written by noctalia, so only settings.ini is linked there.
+# Add a line here to manage another config.
+LINKS=(
+  "config/noctalia|$CONFIG_DIR/noctalia"
+  "config/hypr|$CONFIG_DIR/hypr"
+  "config/fish|$CONFIG_DIR/fish"
+  "config/kitty|$CONFIG_DIR/kitty"
+  "config/nvim|$CONFIG_DIR/nvim"
+  "config/yazi|$CONFIG_DIR/yazi"
+  "config/mpv|$CONFIG_DIR/mpv"
+  "config/zathura|$CONFIG_DIR/zathura"
+  "config/swappy|$CONFIG_DIR/swappy"
+  "config/git|$CONFIG_DIR/git"
+  "config/cava|$CONFIG_DIR/cava"
+  "config/MangoHud|$CONFIG_DIR/MangoHud"
+  "config/gtk-3.0/settings.ini|$CONFIG_DIR/gtk-3.0/settings.ini"
+  "config/gtk-4.0/settings.ini|$CONFIG_DIR/gtk-4.0/settings.ini"
+  "local/state/noctalia/settings.toml|$HOME/.local/state/noctalia/settings.toml"
+  "local/share/noctalia/plugins|$HOME/.local/share/noctalia/plugins"
 )
 
-if [[ -d "$DOTFILES_CONFIG" ]]; then
-  for app in "${ESSENTIAL_APPS[@]}"; do
-    link_safe "$DOTFILES_CONFIG/$app" "$CONFIG_DIR/$app"
-  done
-else
-  echo "WARNING: Config directory not found: $DOTFILES_CONFIG"
-fi
+for entry in "${LINKS[@]}"; do
+  link_safe "$DOTFILES_DIR/${entry%%|*}" "${entry#*|}"
+done
 
 # ----- Scripts already on PATH via fish conf.d/paths.fish -----
 # $DOTFILES_SCRIPTS is added to PATH directly — no symlink needed

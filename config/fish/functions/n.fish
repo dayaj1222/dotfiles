@@ -1,5 +1,9 @@
 function n -d "Open or create notes in Neovim"
     set -l NOTES_DIR $HOME/Notes
+    set -l TODO_BOARD "$TODO_BOARD"
+    if test -z "$TODO_BOARD"
+        set TODO_BOARD $HOME/Notes/Board.md
+    end
 
     # Handle -h or --help explicitly before string join
     if contains -- -h $argv; or contains -- --help $argv
@@ -8,12 +12,14 @@ function n -d "Open or create notes in Neovim"
         echo "  n               Open notes dir"
         echo "  n <name>        Open/create note"
         echo "  n -d            Daily note (today's date)"
+        echo "  n -t            Todo board (Today / Next / Later)"
         echo ""
         echo "Companion commands:"
         echo "  nl [filter]     List notes"
         echo "  ns [query]      Search notes"
         echo "  nv <name>       View note"
         echo "  nd <name>       Delete note"
+        echo "  nt <task>       Quick-capture a todo"
         return
     end
 
@@ -22,6 +28,12 @@ function n -d "Open or create notes in Neovim"
         set -l filename (date +%F)
         mkdir -p "$NOTES_DIR"
         nvim "$NOTES_DIR/$filename.md"
+        return
+    end
+
+    # -t for todo board
+    if contains -- -t $argv
+        nvim "$TODO_BOARD"
         return
     end
 

@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# thermal — one place to see and control the laptop's thermal setup
+# (Dell Inspiron 15 3511: i5-1135G7 + MX350). See ~/.dotfiles/system/thermal/README.md.
+#
+#   thermal                 status: temps, CPU power limits, GPU state, guard, and checks
+#   thermal watch [SECS]    status, refreshed every SECS (default 2); Ctrl+C to stop
+#   thermal power           CPU package power over 5 s (asks for sudo)
+#   thermal boost on|off    turbo boost (no_turbo); `thermal boost` shows it
+#   thermal gpu 1..5|auto   hold the GPU at a step by hand (a floor for the guard); auto = guard decides
+#   thermal log             this boot's guard log
+#   thermal install-guard   copy the guard from the dotfiles to the system and restart it
+#
+# Without root it can't read CPU power; it uses cached sudo if there is one (sudo -v first).
+set -u
+T=$HOME/.dotfiles/system/thermal
+GUARD_SRC=$T/dnotify/gpu-thermal-guard.sh
+GUARD_SYS=/usr/local/lib/gpu-thermal-guard/gpu-thermal-guard.sh
+FLOOR_FILE=/run/gpu-thermal-guard.floor
+THERMALD_CONF=/etc/thermald/thermal-conf.xml.auto
+RAPL=/sys/class/powercap/intel-rapl:0
+RAPL_MMIO=/sys/class/powercap/intel-rapl-mmio:0
+TURBO=/sys/devices/system/cpu/intel_pstate/no_turbo
+POWER_OFF=89   # TMEM at which the EC cuts power
+
+if [ -t 1 ]; then R=$'\e[31m' G=$'\e[32m' Y=$'\e[33m' B=$'\e[1m' D=$'\e[2m' N=$'\e[0m'; else R= G= Y= B= D= N=; fi
+ok()   { echo "${G}✓${N} $*"; }
+warn() { echo "${Y}!${N} $*"; }
+bad()  { echo "${R}✗${N} $*"; }
+hdr()  { echo; echo "${B}$*${N}"; }
+
+declare -A TEMP
+read_temps() { local z; for z in /sys/class/thermal/thermal_zone*; do TEMP[$(cat $z/type)]=$(( $(cat $z/temp) / 1000 )); done; }
+w() { awk -v u="$1" 'BEGIN { printf "%.1f", u / 1000000 }'; }   # µW -> W
+
+# CPU package watts over $1 seconds, or empty if the counter can't be read
+pkg_watts() {
+    local s=${1:-1} rd a b
+    if [ -r $RAPL/energy_uj ]; then rd=(cat); elif sudo -n true 2>/dev/null; then rd=(sudo -n cat); else return; fi
+    a=$("${rd[@]}" $RAPL/energy_uj) || return; sleep "$s"; b=$("${rd[@]}" $RAPL/energy_uj) || return
+    (( b < a )) && b=$(( b + $(${rd[@]} $RAPL/max_energy_range_uj) ))
+    awk -v d=$(( b - a )) -v s="$s" 'BEGIN { printf "%.1f", d / s / 1000000 }'
+}
+
+# The CPU power limit (µW) Dell's thermald rules ask for at the current temperatures:
+# per sensor the highest trip passed, then the lowest across sensors.
+dell_target() {
+    [ -r $THERMALD_CONF ] || return
+    local -A want; local sensor temp tgt min max s v best
+    min=$(grep -oP '(?<=<PowerLimitMinimum>)\d+' $THERMALD_CONF); max=$(grep -oP '(?<=<PowerLimitMaximum>)\d+' $THERMALD_CONF)
+    min=$(( min * 1000 )); max=$(( max * 1000 ))
+    while read -r sensor temp tgt; do
+        (( ${TEMP[$sensor]:-0} * 1000 >= temp )) || continue
+        case $tgt in -) v=$min ;; 2147483647) v=$max ;; *) v=$tgt ;; esac
+        want[$sensor]=$v
+    done < <(awk '/<TripPoint>/ { s=""; t=""; g="-" }
+                  /<SensorType>/ { gsub(/.*<SensorType>|<\/SensorType>.*/, ""); s=$0 }
+                  /<Temperature>/ { gsub(/.*<Temperature>|<\/Temperature>.*/, ""); t=$0 }
+                  /<TargetState>/ { gsub(/.*<TargetState>|<\/TargetState>.*/, ""); g=$0 }
+                  /<\/TripPoint>/ { print s, t, g }' $THERMALD_CONF)
+    best=$max; for s in "${!want[@]}"; do (( want[$s] < best )) && best=${want[$s]}; done
+    echo "$best"
+}
+
+status() {
+    local power=${1:-}
+    read_temps
+    local tm=${TEMP[TMEM]:-0} c r=0 util=0
+    (( tm >= 86 )) && c=$R || { (( tm >= 80 )) && c=$Y || c=$G; }
+
+    hdr "Temperatures"
+    printf "  TMEM %s%3d°C%s %s(power-off at ~%d)%s   TSKN %3d°C   CPU pkg %3d°C   " \
+        "$c" "$tm" "$N" "$D" $POWER_OFF "$N" "${TEMP[TSKN]:-0}" "${TEMP[x86_pkg_temp]:-0}"
+    local fan; fan=$(cat /sys/class/hwmon/hwmon*/fan1_input 2>/dev/null | head -1)
+    echo "fan ${fan:-?} RPM"
+
+    hdr "CPU"
+    local mhz turbo epp prof
+    mhz=$(awk '/cpu MHz/ { s += $4; n++; if ($4 > m) m = $4 } END { printf "avg %.0f / max %.0f MHz", s/n, m }' /proc/cpuinfo)
+    turbo=$([ "$(cat $TURBO 2>/dev/null)" = 0 ] && echo on || echo off)
+    epp=$(cat /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference 2>/dev/null)
+    prof=$(cat /sys/firmware/acpi/platform_profile 2>/dev/null)
+    echo "  $mhz   load $(cut -d' ' -f1 /proc/loadavg)   turbo $turbo   EPP $epp   profile $prof"
+
+    local pl_msr pl_mmio pl tgt
+    pl_msr=$(cat $RAPL/constraint_0_power_limit_uw 2>/dev/null || echo 0)
+    pl_mmio=$(cat $RAPL_MMIO/constraint_0_power_limit_uw 2>/dev/null || echo $pl_msr)
+    pl=$(( pl_mmio < pl_msr ? pl_mmio : pl_msr ))
+    echo "  power limit (PL1, ~27 s average): $(w $pl) W   ${D}[msr $(w $pl_msr) W, mmio $(w $pl_mmio) W; the lower one wins]${N}"
+    if [ -n "$power" ]; then
+        local pw; pw=$(pkg_watts 1)
+        [ -n "$pw" ] && echo "  package power now: $pw W ${D}(1 s sample; bursts above PL1 are allowed)${N}" \
+                     || echo "  package power: ${D}needs root — run \`sudo -v\` first, or \`thermal power\`${N}"
+    fi
+
+    if systemctl is-active -q thermald; then
+        tgt=$(dell_target)
+        if [ -z "$tgt" ]; then warn "thermald running, but $THERMALD_CONF is missing"
+        elif (( pl <= tgt + 500000 )); then ok "thermald: Dell rules want ≤ $(w $tgt) W at these temps, limit is $(w $pl) W"
+        else bad "thermald: Dell rules want ≤ $(w $tgt) W at these temps, but the limit is $(w $pl) W"; fi
+    else bad "thermald is not running (systemctl status thermald)"; fi
+
+    hdr "GPU (MX350)"
+    local q; q=$(nvidia-smi --query-gpu=clocks.sm,clocks.max.sm,utilization.gpu,temperature.gpu,pstate,clocks_event_reasons.active \
+                 --format=csv,noheader,nounits 2>/dev/null)
+    if [ -z "$q" ]; then bad "nvidia-smi gave nothing (driver not loaded?)"; else
+        local clk max gt ps rs why=()
+        IFS=', ' read -r clk max util gt ps rs <<< "$q"
+        r=$(( 16#${rs#0x} ))
+        (( r & 0x1 ))   && why+=("idle")
+        (( r & 0x4 ))   && why+=("${G}power cap (guard step)${N}")
+        (( r & 0x20 ))  && why+=("${Y}driver thermal slowdown${N}")
+        (( r & 0x8 ))   && why+=("${R}hardware slowdown${N}")
+        (( r & 0x40 ))  && why+=("${R}hardware thermal slowdown${N}")
+        (( r & 0x80 ))  && why+=("${R}hardware power brake${N}")
+        (( ${#why[@]} )) || why=("none (running free)")
+        echo "  $clk / $max MHz   load $util%   ${gt}°C   $ps   limited by: ${why[*]}"
+        local apps; apps=$(nvidia-smi --query-compute-apps=name --format=csv,noheader 2>/dev/null | sed 's#.*[\\/]##' | sort -u | paste -sd, -)
+        [ -n "$apps" ] && echo "  ${D}using it: $apps${N}"
+    fi
+
+    hdr "GPU guard"
+    if ! systemctl is-active -q gpu-thermal-guard; then bad "gpu-thermal-guard is not running (thermal log)"; else
+        local last step at floor up fails
+        last=$(journalctl -u gpu-thermal-guard -b -o short --no-pager 2>/dev/null | grep -E -- '-> D[1-5]|re-sent D[1-5]' | tail -1)
+        step=$(grep -oE 'D[1-5]' <<< "${last#*]: }" | head -1); at=$(awk '{ print $3 }' <<< "$last")
+        floor=$(cat $FLOOR_FILE 2>/dev/null)
+        up=$(grep -oP '^UP=\(\s*\K[0-9 ]+' $GUARD_SYS 2>/dev/null | awk '{ printf "D2@%s D3@%s D4@%s D5@%s", $2, $3, $4, $5 }')
+        echo "  step ${B}${step:-?}${N} since ${at:-?}${floor:+   ${Y}manual floor D$floor${N} (thermal gpu auto to clear)}"
+        echo "  ${D}steps up at TMEM: ${up:-?}${N}"
+        fails=$(journalctl -u gpu-thermal-guard -b -o cat --no-pager 2>/dev/null | grep -c FAILED)
+        (( fails )) && bad "$fails failed GPU signals this boot (thermal log)"
+        if cmp -s $GUARD_SRC $GUARD_SYS; then ok "installed guard matches the dotfiles"
+        else warn "installed guard differs from the dotfiles — run: thermal install-guard"; fi
+        [ -n "$q" ] && [ "${step:-D1}" != D1 ] && (( util > 50 )) && ! (( r & 0x4 )) && \
+            warn "guard is at $step but the GPU shows no power cap right now (it can flicker; check again)"
+    fi
+    return 0
+}
+
+case "${1:-status}" in
+    status|s) status power ;;
+    watch|w)
+        n=${2:-2}; trap 'tput cnorm 2>/dev/null; exit 0' INT TERM; tput civis 2>/dev/null
+        while :; do out=$(status power 2>&1); clear; echo "${D}thermal watch — every ${n}s, Ctrl+C to stop   $(date +%T)${N}"; echo "$out"; sleep "$n"; done ;;
+    power|p)
+        sudo -v || exit 1
+        echo "CPU package power over 5 s: $(pkg_watts 5) W   (limit $(w "$(cat $RAPL_MMIO/constraint_0_power_limit_uw)") W averaged over ~27 s)" ;;
+    boost|b)
+        case "${2:-}" in
+            on)  echo 0 | sudo tee $TURBO >/dev/null && echo "turbo boost: on" ;;
+            off) echo 1 | sudo tee $TURBO >/dev/null && echo "turbo boost: off" ;;
+            "")  [ "$(cat $TURBO)" = 0 ] && echo "turbo boost: on" || echo "turbo boost: off" ;;
+            *)   echo "usage: thermal boost [on|off]" >&2; exit 1 ;;
+        esac ;;
+    gpu|g)
+        case "${2:-}" in
+            [1-5]) sudo "$T/dnotify/dstate.sh" "$2" ;;
+            auto)  sudo "$T/dnotify/dstate.sh" 1 ;;
+            *)     echo "usage: thermal gpu 1..5|auto   (1 = full power, 5 = lowest; auto hands control back to the guard)" >&2; exit 1 ;;
+        esac ;;
+    log|l) journalctl -u gpu-thermal-guard -b --no-pager -o short ;;
+    install-guard)
+        sudo install -Dm755 "$GUARD_SRC" "$GUARD_SYS" && sudo install -Dm644 "$T/dnotify/dnotify.aml" "$(dirname $GUARD_SYS)/dnotify.aml" \
+            && sudo systemctl restart gpu-thermal-guard && sleep 3 && journalctl -u gpu-thermal-guard -n 4 --no-pager -o cat ;;
+    -h|--help|help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) echo "unknown command '$1' — thermal help" >&2; exit 1 ;;
+esac

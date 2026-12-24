@@ -21,3 +21,4 @@ set -gx PATH "/home/daya/.local/bin" $PATH
 
 # Hermes Agent command
 fish_add_path "$HOME/.local/bin"
+zoxide init fish | source

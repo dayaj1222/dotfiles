@@ -1,0 +1,66 @@
+#!/bin/sh
+# kitty-single — open a new kitty OS window inside ONE shared kitty process.
+#
+# Why: each standalone `kitty` is its own process with its own GPU context
+# (~120 MB RSS, ~60 MB of it is libgallium + heap for the GL/EGL setup). Opening
+# the 2nd, 3rd, ... window inside an existing kitty costs ~4-5 MB and shares the
+# sprite/font caches and the GPU context.
+#
+# Usage is a drop-in subset of kitty's own CLI:
+#   kitty-single                          # plain shell
+#   kitty-single --class floating         # app-id "floating" (Hyprland windowrules)
+#   kitty-single -d ~/src                 # working directory
+#   kitty-single -e yazi                  # run a command
+#   kitty-single --class floating -e btop
+#
+# Default cwd is $HOME; "current" inherits the focused window's cwd.
+# Env: KITTY_SINGLETON_SOCKET (default unix:@kitty-main), KITTY_SINGLETON_BIN
+set -u
+
+SOCK=${KITTY_SINGLETON_SOCKET:-unix:@kitty-main}
+KITTY=${KITTY_SINGLETON_BIN:-kitty}
+ORIG_ARGS=$*
+
+ctl() { "$KITTY" @ --to "$SOCK" "$@"; }
+
+ensure_instance() {
+	ctl ls >/dev/null 2>&1 && return 0
+	"$KITTY" -1 --detach --start-as=hidden \
+		-o allow_remote_control=socket-only \
+		--listen-on "$SOCK" >/dev/null 2>&1
+	i=0
+	while [ "$i" -lt 200 ]; do
+		ctl ls >/dev/null 2>&1 && return 0
+		i=$((i + 1))
+		sleep 0.05
+	done
+	return 1
+}
+
+class=""
+cwd=""
+while [ $# -gt 0 ]; do
+	case $1 in
+	--class=*) class=${1#--class=}; shift ;;
+	--class) class=$2; shift 2 ;;
+	--cwd=*) cwd=${1#--cwd=}; shift ;;
+	--cwd|-d|--directory) cwd=$2; shift 2 ;;
+	-e | --command | --)
+		shift
+		break
+		;;
+	*) break ;;
+	esac
+done
+
+if ! ensure_instance; then
+	# Last resort: behave like plain kitty rather than failing to open a terminal.
+	# shellcheck disable=SC2086
+	exec "$KITTY" $ORIG_ARGS
+fi
+
+if [ -n "$class" ]; then
+	ctl launch --type=os-window --os-window-class "$class" --cwd "${cwd:-$HOME}" -- "$@" >/dev/null
+else
+	ctl launch --type=os-window --cwd "${cwd:-$HOME}" -- "$@" >/dev/null
+fi

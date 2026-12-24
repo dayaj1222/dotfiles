@@ -43,3 +43,6 @@ alias j='jobs'
 
 # TLP
 alias fullcharge='sudo tlp fullcharge'
+
+# Pi / Pi-Bolt
+alias pi='pi-bolt'
