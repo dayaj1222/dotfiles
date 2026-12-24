@@ -272,7 +272,7 @@ local function helpView()
       helpGroup("ADDING", {
         { "t Pack bag", "For tomorrow" },
         { "w Revise 5 problems", "For this week" },
-        { "m Solve DP /40", "For the month. After about the 20th: next month" },
+        { "m Solve DP /40", "For the month. In its last 5 days: next month" },
         { "d Read 10 pages", "Habit, every day" },
         { "DSA problems /20", "Counter up to 20" },
         { "Call the bank !", "Starred" },

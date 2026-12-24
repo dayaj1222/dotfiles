@@ -80,7 +80,7 @@ function M.monthRange(day, offset)
     M.dayFromCivil((index + 1) // 12, (index + 1) % 12 + 1, 1) - 1
 end
 
-M.NEXT_MONTH_FROM = 10 -- days left at which new monthly goals mean next month
+M.NEXT_MONTH_FROM = 5 -- days left at which new monthly goals mean next month
 
 function M.monthTarget(day)
   local _, last = M.monthRange(day)
@@ -286,7 +286,10 @@ local function sortRows(rows)
     if ra == -1 and a.deadline ~= b.deadline then return a.deadline < b.deadline end
     if ra == 0 and a.weight ~= b.weight then return a.weight > b.weight end
     if a.day ~= b.day then return a.day < b.day end
+    -- Otherwise the order they were added in. A pasted list is added within
+    -- one second, so TaskWarrior's running number breaks the tie.
     if a.entry ~= b.entry then return a.entry < b.entry end
+    if a.seq ~= b.seq then return a.seq < b.seq end
     return a.uuid < b.uuid
   end)
 end
@@ -312,8 +315,9 @@ function M.build(tasks, now, cfg, store)
   local weekLimit = M.weekTarget(today)
   local stale = {}
   -- Collected first: an instance can be listed before its template.
-  local dailyHabits = {}
+  local dailyHabits, templates = {}, {}
   for _, t in ipairs(tasks) do
+    if t.status == "recurring" then templates[t.uuid] = t end
     if t.status == "recurring" and hasTag(t, "habit") and t.recur == "daily" then dailyHabits[t.uuid] = true end
   end
 
@@ -327,6 +331,9 @@ function M.build(tasks, now, cfg, store)
 
     if not isOpen(t) and not done then continue end
 
+    -- Each day's copy of a habit is new; the habit itself keeps its place.
+    local origin = t.parent and templates[t.parent] or t
+    local id = tonumber(origin.id) or 0
     local row = {
       uuid = t.uuid,
       text = t.description or "",
@@ -338,7 +345,8 @@ function M.build(tasks, now, cfg, store)
       target = tonumber(t.goal_target),
       count = tonumber(t.goal_done) or 0,
       day = day or math.huge,
-      entry = t.entry or "",
+      entry = origin.entry or "",
+      seq = if id > 0 then id else math.huge, -- finished tasks have no number
       slips = 0,
       savedSlips = tonumber(t.goal_slips) or 0,
       weight = 0,
@@ -456,7 +464,7 @@ function M.build(tasks, now, cfg, store)
     for _, row in ipairs(snap[key]) do
       if row.day == math.huge then row.day = nil end
       row.dayLabel = if row.day then M.dayLabel(row.day) else nil
-      row.entry = nil
+      row.seq = nil
     end
   end
 
@@ -566,13 +574,17 @@ function M.weekPlan(snap)
   if goals ~= "" then table.insert(lines, "This month:\n" .. goals) end
   if leftover > 0 then table.insert(lines, `{leftover} left over from this week.`) end
   if snap.open > 0 then table.insert(lines, `{snap.open} still open today.`) end
-  if snap.monthDaysLeft <= M.NEXT_MONTH_FROM then
+  if snap.monthDaysLeft <= 7 then -- the last Sunday of the month
     local _, last = M.monthRange(snap.day, 1)
     local set = false
     for _, row in ipairs(snap.month) do
       if row.day and row.day >= last then set = true end
     end
-    if not set then table.insert(lines, `{M.monthName(last)} is close: pick 2 to 4 goals for it.`) end
+    if not set then
+      local wait = snap.monthDaysLeft - M.NEXT_MONTH_FROM
+      table.insert(lines, `{M.monthName(last)} is close: pick 2 to 4 goals for it`
+        .. (if wait > 0 then `, and add them from {M.dayLabel(snap.day + wait)}.` else "."))
+    end
   end
   if #lines == 0 then lines[1] = "Pick 7 to 10 things you can each finish in one sitting." end
   return { title = "Plan next week", body = table.concat(lines, "\n"), context = "week" }

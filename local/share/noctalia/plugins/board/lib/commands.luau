@@ -56,6 +56,7 @@ function M.add(goal, today)
     table.insert(argv, "+habit")
     table.insert(argv, "recur:" .. (goal.recur or "daily"))
   end
+  if goal.entry and goal.entry ~= "" then table.insert(argv, "entry:" .. goal.entry) end
   if goal.target then table.insert(argv, `goal_target:{goal.target}`) end
   if goal.priority then table.insert(argv, "priority:H") end
   table.insert(argv, "--")

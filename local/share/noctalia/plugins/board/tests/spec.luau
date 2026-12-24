@@ -556,8 +556,8 @@ test("month and week targets", function()
   eq({ model.monthRange(D(2026, 12, 24)) }, { D(2026, 12, 1), D(2026, 12, 31) }, "december")
   eq({ model.monthRange(D(2026, 12, 24), 1) }, { D(2027, 1, 1), D(2027, 1, 31) }, "over new year")
   eq({ model.monthRange(D(2028, 1, 31), 1) }, { D(2028, 2, 1), D(2028, 2, 29) }, "leap february")
-  eq(model.monthTarget(D(2026, 12, 21)), D(2026, 12, 31), "11 days left: this month")
-  eq(model.monthTarget(D(2026, 12, 22)), D(2027, 1, 31), "10 days left: next month")
+  eq(model.monthTarget(D(2026, 12, 26)), D(2026, 12, 31), "6 days left: this month")
+  eq(model.monthTarget(D(2026, 12, 27)), D(2027, 1, 31), "5 days left: next month")
   eq(model.weekTarget(D(2026, 12, 26)), D(2026, 12, 27), "saturday: this week")
   eq(model.weekTarget(D(2026, 12, 27)), D(2027, 1, 3), "sunday: next week, across the year")
   eq(model.parseAdd("m Solve DP /40", "today", TODAY), { scope = "month", text = "Solve DP", target = 40, priority = false }, "m prefix")
@@ -602,6 +602,31 @@ test("sunday planning", function()
   eq(model.reminder("evening", snap), nil, "quiet once planned")
   snap = build({ weekly("b", 2027, 1, 3) }, nil, at(2026, 12, 28, 12))
   eq({ #snap.week, find(snap.week, "b").nextWeek }, { 1, false }, "ordinary on monday")
+  snap = build({}, nil, at(2027, 4, 25, 19)) -- last Sunday, 6 days left
+  eq(model.reminder("evening", snap).body, "May is close: pick 2 to 4 goals for it, and add them from Mon 26 Apr.", "early last sunday")
+end)
+
+test("order of adding is kept", function()
+  local function goal(uuid, id, fields)
+    local t = task(uuid, { id = id, tags = { "week" }, due = on(4), entry = "20261223T100000Z" })
+    for k, v in pairs(fields or {}) do t[k] = v end
+    return t
+  end
+  -- uuids are deliberately in the opposite order
+  local list = { goal("d", 10), goal("c", 11), goal("b", 12), goal("a", 13) }
+  eq(ids(build(list).week), { "d", "c", "b", "a" }, "pasted within one second")
+  list[4].entry = "20261222T100000Z"
+  eq(ids(build(list).week), { "a", "d", "c", "b" }, "earlier entry first")
+  list[1] = goal("d", 0, { status = "completed", ["end"] = on(0, 9, 0) })
+  eq(ids(build(list).week), { "a", "c", "b", "d" }, "ticked goes last")
+  for _, t in ipairs(list) do t.scheduled = on(1) end
+  eq(ids(build(list).tomorrow), { "a", "c", "b" }, "same order when moved to a day")
+  local function template(uuid, id, entry)
+    return task(uuid, { id = id, status = "recurring", tags = { "habit" }, recur = "daily", entry = entry })
+  end
+  local snap = build({ habit("x", "second", 0, { id = 3 }), habit("y", "first", 0, { id = 9 }),
+    template("first", 1, "20261201T000000Z"), template("second", 2, "20261202T000000Z") })
+  eq(ids(snap.today), { "y", "x" }, "habits follow the habit, not today's copy")
 end)
 
 test("notification command is quoted", function()

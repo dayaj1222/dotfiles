@@ -267,7 +267,8 @@ local function plan(cmd, today)
     if text == "" then return nil end
     if row.habit then
       return {
-        commands.add({ scope = "habit", text = text, recur = cmd.recur or row.recur, priority = row.priority }, today),
+        commands.add({ scope = "habit", text = text, recur = cmd.recur or row.recur, priority = row.priority,
+          entry = row.entry }, today),
         commands.delete(habitCopies(row.parent)),
       }
     end
