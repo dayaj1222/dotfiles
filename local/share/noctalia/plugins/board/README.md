@@ -30,4 +30,4 @@ Rules (constants at the top of `lib/model.luau`):
   After 7 days up there the panel offers to shrink or drop it.
 
 Files: `service.luau` is the only part that runs `task` and sends reminders; `panel.luau` and
-`widget.luau` show its snapshot. Tests: `LUAU=/path/to/luau tests/run.sh`.
+`widget.luau` show its snapshot. Changing the code: see `AGENTS.md`.
