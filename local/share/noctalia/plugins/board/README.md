@@ -7,7 +7,9 @@ Daily and weekly goals in a small panel, stored in TaskWarrior.
 - Prefixes: `t ` tomorrow, `w ` this week, `m ` this month, `d ` daily habit. Suffixes: `/20` target, `!` starred.
 - Deadlines: `OS assignment @fri 17:00` (also `@30/12`, `@30dec`, `@tomorrow`), or
   `task add "OS assignment" due:friday`. Without a time it is due at the **end** of that day.
-  They get their own section; the arrow plans a day to work on one without touching the deadline.
+  They get their own section on the Week tab; the arrow plans a day to work on one without touching the deadline.
+- Each tab shows only its own goals, with the number still open. Yesterday's open habits are on Today;
+  deadlines and Later are on Week. A deadline due today or tomorrow is also on that day's tab.
 - `Ctrl+Tab` switches Today / Tomorrow / Week / Month. From 21:00 it starts on Tomorrow.
 - Weekly goals are targets. The arrow next to one puts it on tomorrow; it stays in the weekly list and
   carries over day by day until it is done.

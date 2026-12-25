@@ -197,35 +197,61 @@ local function plural(n, word)
   return `{n} {word}{if n == 1 then "" else "s"}`
 end
 
+local function openCount(rows)
+  local n = 0
+  for _, row in ipairs(rows) do
+    if not row.done then n += 1 end
+  end
+  return n
+end
+
+-- Open goals per tab, so what is on the other tabs is not forgotten.
+local function tabLabel(name, snap)
+  local n = 0
+  if snap then
+    n = openCount(snap[name])
+    if name == "week" then n += openCount(snap.deadlines) end
+  end
+  return if n > 0 then `{SCOPE_LABELS[name]} ({n})` else SCOPE_LABELS[name]
+end
+
+local function setScope(name)
+  scope = name
+  expanded, editing = nil, nil
+  render()
+end
+
+-- Only what belongs to the open tab. Deadlines due today or tomorrow are also
+-- in those days' lists (see model.build), so none is hidden when it matters.
 local function sections(snap)
   local out = {}
-  section(out, "yesterday", "YESTERDAY", "did you get to these?", snap.yesterday)
-  section(out, "today", "TODAY", if snap.total > 0 then `{snap.done}/{snap.total}` else snap.label,
-    snap.today, "Nothing planned. Add one thing that matters.")
-
-  section(out, "deadlines", "DEADLINES", "", snap.deadlines)
-
-  local habits = if snap.habitsTomorrow > 0 then `+ {plural(snap.habitsTomorrow, "habit")}` else ""
-  section(out, "tomorrow", "TOMORROW", habits, snap.tomorrow,
-    if scope == "tomorrow" then "Nothing yet. What matters tomorrow?" else nil)
-  section(out, "week", "THIS WEEK", if snap.daysLeft == 1 then "last day" else `{snap.daysLeft} days left`,
-    snap.week, "No weekly goals yet.")
-
-  section(out, "month", "THIS MONTH", plural(snap.monthDaysLeft, "day") .. " left", snap.month,
-    "No monthly goals yet. Pick 2 to 4 outcomes.")
-
-  if #snap.later > 0 then
-    if showLater then
-      section(out, "later", "LATER", "", snap.later)
+  if scope == "today" then
+    section(out, "yesterday", "YESTERDAY", "did you get to these?", snap.yesterday)
+    section(out, "today", "TODAY", if snap.total > 0 then `{snap.done}/{snap.total}` else snap.label,
+      snap.today, "Nothing planned. Add one thing that matters.")
+  elseif scope == "tomorrow" then
+    local habits = if snap.habitsTomorrow > 0 then `+ {plural(snap.habitsTomorrow, "habit")}` else ""
+    section(out, "tomorrow", "TOMORROW", habits, snap.tomorrow, "Nothing yet. What matters tomorrow?")
+  elseif scope == "month" then
+    section(out, "month", "THIS MONTH", plural(snap.monthDaysLeft, "day") .. " left", snap.month,
+      "No monthly goals yet. Pick 2 to 4 outcomes.")
+  else
+    section(out, "week", "THIS WEEK", if snap.daysLeft == 1 then "last day" else `{snap.daysLeft} days left`,
+      snap.week, "No weekly goals yet.")
+    section(out, "deadlines", "DEADLINES", "", snap.deadlines)
+    if #snap.later > 0 then
+      if showLater then
+        section(out, "later", "LATER", "", snap.later)
+      end
+      table.insert(out, ui.button({
+        key = "later-toggle", variant = "ghost", controlSize = "sm", fontSize = 12, contentAlign = "start",
+        text = if showLater then "Hide later" else `Later ({#snap.later})`,
+        onClick = function()
+          showLater = not showLater
+          render()
+        end,
+      }))
     end
-    table.insert(out, ui.button({
-      key = "later-toggle", variant = "ghost", controlSize = "sm", fontSize = 12, contentAlign = "start",
-      text = if showLater then "Hide later" else `Later ({#snap.later})`,
-      onClick = function()
-        showLater = not showLater
-        render()
-      end,
-    }))
   end
   return out
 end
@@ -286,9 +312,11 @@ local function helpView()
         { "⋯", "Move, star, rename, skip or delete" },
       }),
       helpGroup("GOOD TO KNOW", {
+        { "Tabs", "Each shows its own goals; the number is how many are open" },
+        { "Deadlines, Later", "On the Week tab. Due today or tomorrow: on that day too" },
         { "Sunday", "Weekly goals you add are for the coming week" },
         { "Not finished?", "It carries over to the next day by itself" },
-        { "Missed a habit?", "Tick it under Yesterday the day after" },
+        { "Missed a habit?", "Tick it on the Today tab the day after" },
         { "Bold, at the top", "Missed or carried over 3 or more times" },
         { "Reminders", `{time("morning")}, {time("evening")}, {time("night")}, and 3 hours before a deadline` },
       }),
@@ -296,9 +324,9 @@ local function helpView()
   })
 end
 
-local function addBox()
+local function addBox(snap)
   local options = {}
-  for _, name in ipairs(SCOPES) do table.insert(options, { label = SCOPE_LABELS[name], value = name }) end
+  for _, name in ipairs(SCOPES) do table.insert(options, { label = tabLabel(name, snap), value = name }) end
   -- A copied list of steps can be added in one go.
   local paste = nil
   if scope == "week" then
@@ -343,8 +371,7 @@ local function addBox()
       options = options,
       selectedIndex = table.find(SCOPES, scope) - 1,
       onChange = function(index)
-        scope = SCOPES[(tonumber(index) or 0) + 1] or "today"
-        render()
+        setScope(SCOPES[(tonumber(index) or 0) + 1] or "today")
       end,
     }),
     paste,
@@ -370,8 +397,8 @@ render = function()
     table.insert(body, ui.label({ text = "Loading…", color = "on_surface_variant" }))
   end
   panel.render(ui.column({ flexGrow = 1, gap = 14 }, {
-    addBox(),
-    ui.scroll({ key = "list", flexGrow = 1, gap = 14 }, body),
+    addBox(snap),
+    ui.scroll({ key = "list-" .. scope, flexGrow = 1, gap = 14 }, body),
   }))
 end
 
@@ -399,8 +426,7 @@ function onKey(chord, pressed)
   if chord == "F1" and pressed then
     toggleHelp()
   elseif chord == "ctrl+Tab" and pressed and not showHelp then
-    scope = SCOPES[table.find(SCOPES, scope) % #SCOPES + 1]
-    render()
+    setScope(SCOPES[table.find(SCOPES, scope) % #SCOPES + 1])
   end
 end
 

@@ -22,8 +22,8 @@ entry = "widget.luau"
 id = "tasks"
 entry = "panel.luau"
 width = 460
-height = "content"
-max_height = 720
+# Fixed, so switching tabs does not resize the panel; long lists scroll.
+height = 600
 placement = "floating"
 position = "center"
 keyboard_focus = "exclusive"
