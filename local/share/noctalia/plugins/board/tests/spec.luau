@@ -629,6 +629,30 @@ test("order of adding is kept", function()
   eq(ids(snap.today), { "y", "x" }, "habits follow the habit, not today's copy")
 end)
 
+test("topics", function()
+  local function split(text) return { model.splitTopic(text) } end
+  eq(split("ML - Transformers: Q, K - and V"), { "ML", "Transformers: Q, K - and V" }, "first dash")
+  eq(split("ML – Read – more - x"), { "ML", "Read – more - x" }, "long dash")
+  eq(split("Soft Eng- Module 1"), { "Soft Eng", "Module 1" }, "space on one side")
+  eq(split("Send follow-up"), { nil, "Send follow-up" }, "hyphenated word")
+  eq(split("Rust - Do 6.1–6.5"), { "Rust", "Do 6.1–6.5" }, "range")
+  eq(split("Follow-up - call"), { "Follow-up", "call" }, "hyphen inside a topic")
+  eq(split("- x"), { nil, "- x" }, "nothing before the dash")
+
+  local function goal(uuid, id, text, fields)
+    local t = task(uuid, { id = id, description = text, tags = { "week" }, due = on(4), entry = "20261223T100000Z" })
+    for k, v in pairs(fields or {}) do t[k] = v end
+    return t
+  end
+  local list = { goal("a", 1, "ML - one"), goal("b", 2, "Plain"), goal("c", 3, "DSA - one"),
+    goal("d", 4, "ml - two"), goal("e", 5, "DSA - two", { priority = "H" }) }
+  eq(ids(build(list).week), { "a", "d", "e", "c", "b" }, "week by topic, star first in its own")
+  for _, t in ipairs(list) do t.scheduled = on(0) end
+  eq(ids(build(list).today), { "e", "a", "d", "b", "c" }, "today: star on top, topics together")
+  list[1].status, list[1]["end"], list[1].entry = "completed", on(0, 9, 0), "20261222T100000Z"
+  eq(ids(build(list).week), { "d", "e", "c", "b", "a" }, "ticking does not move a topic")
+end)
+
 test("notification command is quoted", function()
   local cmd = commands.notify({ title = "Due soon: it's $(x)", body = "• a\n`b`" }, "Plan", 12)
   eq(cmd, "exec notify-send -a Board -t 0 -p -A default=Open -A 'open=Plan' -r 12 -- "

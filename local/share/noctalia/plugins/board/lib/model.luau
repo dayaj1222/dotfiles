@@ -238,6 +238,22 @@ function M.parseList(input)
   return lines
 end
 
+-- "ML - Read the paper" -> "ML", "Read the paper". The first dash with a space
+-- beside it counts, so "follow-up" and "6.1–6.5" are left alone.
+function M.splitTopic(text)
+  local bestStart, bestEnd = nil, nil
+  for _, dash in ipairs({ "%-", "–", "—" }) do
+    for _, pattern in ipairs({ "%s+" .. dash .. "%s*", dash .. "%s+" }) do
+      local from, to = text:find(pattern, 2)
+      if from and (not bestStart or from < bestStart) then bestStart, bestEnd = from, to end
+    end
+  end
+  if not bestStart then return nil, text end
+  local topic, title = text:sub(1, bestStart - 1), text:sub(bestEnd + 1)
+  if topic:match("^%s*$") or title == "" then return nil, text end
+  return topic, title
+end
+
 -- ── Snapshot ─────────────────────────────────────────────────────────────
 
 local function hasTag(t, tag)
@@ -291,6 +307,51 @@ local function sortRows(rows)
     if a.entry ~= b.entry then return a.entry < b.entry end
     if a.seq ~= b.seq then return a.seq < b.seq end
     return a.uuid < b.uuid
+  end)
+end
+
+-- Brings goals of one topic together. Expects sorted rows.
+-- Week and month: topics in the order they were first added (ticked goals count,
+-- so ticking one does not move its topic), goals without a topic last.
+-- Days: urgent, promoted and starred rows stay on top; the rest is only brought
+-- together, each topic where its first row was.
+local function groupTopics(rows, byTopic)
+  local first, place = {}, {}
+  for i, row in ipairs(rows) do
+    place[row] = i
+    local key = row.topicKey
+    if byTopic then
+      local best = key and first[key]
+      if key and (not best or row.entry < best.entry or (row.entry == best.entry and row.seq < best.seq)) then
+        first[key] = row
+      end
+    elseif key and rank(row) > 1 then
+      -- Open and ticked rows are placed separately.
+      local slot = `{row.done}-{key}`
+      first[slot] = first[slot] or i
+    end
+  end
+  local anchor = {}
+  if byTopic then
+    local order = {}
+    for key, row in pairs(first) do table.insert(order, { key = key, row = row }) end
+    table.sort(order, function(a, b)
+      if a.row.entry ~= b.row.entry then return a.row.entry < b.row.entry end
+      if a.row.seq ~= b.row.seq then return a.row.seq < b.row.seq end
+      return a.key < b.key
+    end)
+    for i, item in ipairs(order) do anchor[item.key] = i end
+  end
+  local function at(row)
+    if byTopic then return if row.topicKey then anchor[row.topicKey] else math.huge end
+    if not row.topicKey or rank(row) <= 1 then return place[row] end
+    return first[`{row.done}-{row.topicKey}`]
+  end
+  table.sort(rows, function(a, b)
+    if a.done ~= b.done then return b.done end
+    local pa, pb = at(a), at(b)
+    if pa ~= pb then return pa < pb end
+    return place[a] < place[b]
   end)
 end
 
@@ -351,6 +412,8 @@ function M.build(tasks, now, cfg, store)
       savedSlips = tonumber(t.goal_slips) or 0,
       weight = 0,
     }
+    row.topic, row.title = M.splitTopic(row.text)
+    row.topicKey = if row.topic then row.topic:lower() else nil
 
     if habit and day then
       local h = history[t.parent]
@@ -461,6 +524,7 @@ function M.build(tasks, now, cfg, store)
 
   for _, key in ipairs({ "yesterday", "today", "deadlines", "tomorrow", "week", "month", "later" }) do
     sortRows(snap[key])
+    if key ~= "deadlines" and key ~= "later" then groupTopics(snap[key], key == "week" or key == "month") end
     for _, row in ipairs(snap[key]) do
       if row.day == math.huge then row.day = nil end
       row.dayLabel = if row.day then M.dayLabel(row.day) else nil

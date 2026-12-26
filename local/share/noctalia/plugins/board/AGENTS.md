@@ -90,6 +90,7 @@ Noctalia plugin docs: https://docs.noctalia.dev (Plugins > Development). The plu
 
 ## When the user asks for goals or steps
 
-Reply with one task per line and no headings or notes inside the list, so it can be copied into the
+Write each as `Topic - task` (`ML - Transformers: read the paper`); the panel groups by what is before the
+first dash. Reply with one task per line and no headings or notes inside the list, so it can be copied into the
 panel. A trailing ` /10` sets a number target. Chunks should fit in one sitting; 7 to 10 a week, broken
 down from the monthly goals one week at a time.

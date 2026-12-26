@@ -13,6 +13,7 @@ local expanded = nil -- slot (section-uuid) of the row showing its actions
 local editing = nil -- { slot, fresh } while renaming
 local showLater = false
 local showHelp = false
+local folded = {} -- topics folded away, by section-topic
 local lastPaste = nil -- first line of the list just added, so it is offered once
 local seq = 0
 local isOpen = false
@@ -92,7 +93,21 @@ local function suggestion(row, section, slot)
   })
 end
 
-local function goalRow(row, section)
+-- The small tag beside a goal: red when urgent, accent for today or slipping.
+local function noteTag(note, row)
+  local tone = if row.done then nil
+    elseif row.urgent then "error"
+    elseif row.promoted or note == "today" then "primary"
+    else nil
+  return ui.row({
+    paddingH = 8, paddingV = 2, radius = 8, align = "center",
+    fill = if tone then tone .. "/0.18" else "on_surface/0.1",
+  }, {
+    ui.label({ text = note, fontSize = 12, fontWeight = "medium", maxLines = 1, color = tone or "on_surface" }),
+  })
+end
+
+local function goalRow(row, section, title)
   local id = row.uuid
   local slot = section .. "-" .. id
   if editing and editing.slot == slot then
@@ -116,7 +131,7 @@ local function goalRow(row, section)
     table.insert(children, ui.glyph({ name = "star", size = 13, color = "primary" }))
   end
   table.insert(children, ui.label({
-    text = row.text, flexGrow = 1, maxLines = 2,
+    text = title or row.text, flexGrow = 1, maxLines = 2,
     color = if muted then "on_surface_variant" else "on_surface",
     fontWeight = if row.promoted and not row.done then "bold" else "normal",
   }))
@@ -124,15 +139,12 @@ local function goalRow(row, section)
   -- Under Completed, tell yesterday's habit from today's.
   if row.done and section == "yesterday" then note = "yesterday" end
   if note then
-    table.insert(children, ui.label({
-      text = note, fontSize = 11, maxLines = 1,
-      color = if row.urgent then "error" elseif row.promoted then "primary" else "on_surface_variant",
-    }))
+    table.insert(children, noteTag(note, row))
   end
   if row.target then
     table.insert(children, ui.label({
-      text = `{row.count}/{row.target}`, fontSize = 12, maxLines = 1,
-      color = if row.done then "primary" else "on_surface_variant",
+      text = `{row.count}/{row.target}`, fontSize = 13, fontWeight = "medium", maxLines = 1,
+      color = if row.done then "primary" else "on_surface",
     }))
     if row.count > 0 then
       table.insert(children, ui.button({
@@ -185,6 +197,62 @@ local function heading(text, detail)
   })
 end
 
+-- One level below a section heading: muted, indented, and its goals further in.
+local function topicGroup(slot, name, count, goals)
+  local shut = folded[slot]
+  local parts = {
+    ui.row({
+      key = "topic-" .. slot, gap = 6, align = "center", paddingH = 8, paddingV = 3,
+      onClick = function()
+        folded[slot] = not folded[slot] or nil
+        render()
+      end,
+    }, {
+      ui.glyph({ name = if shut then "chevron-right" else "chevron-down", size = 14, color = "on_surface_variant" }),
+      ui.label({ text = name, fontSize = 13, fontWeight = "semibold", maxLines = 1, color = "on_surface_variant", flexGrow = 1 }),
+      ui.label({ text = `{count.done}/{count.total}`, fontSize = 12, color = "on_surface_variant" }),
+    }),
+  }
+  if not shut then
+    table.insert(parts, ui.row({ key = "goals-" .. slot }, {
+      ui.column({ width = 18, minWidth = 18 }, {}),
+      ui.column({ gap = 4, flexGrow = 1 }, goals),
+    }))
+  end
+  return ui.column({ key = "group-" .. slot, gap = 2 }, parts)
+end
+
+-- Week and month: open goals under their topic ("ML - Read" is "Read" under ML).
+-- The model already put the rows in topic order.
+local function topicRows(children, rows, key)
+  local groups, order, any = {}, {}, false
+  for _, row in ipairs(rows) do
+    local topic = row.topicKey or ""
+    local group = groups[topic]
+    if not group then
+      group = { name = row.topic or "Other", count = { done = 0, total = 0 }, goals = {} }
+      groups[topic] = group
+      table.insert(order, topic)
+    end
+    group.count.total += 1
+    if row.done then
+      group.count.done += 1
+    else
+      if row.topicKey then any = true end
+      table.insert(group.goals, goalRow(row, key, row.title))
+    end
+  end
+  for _, topic in ipairs(order) do
+    local group = groups[topic]
+    if #group.goals == 0 then continue end
+    if any then
+      table.insert(children, topicGroup(`{key}-{topic}`, group.name, group.count, group.goals))
+    else -- nothing has a topic: a plain list
+      for _, node in ipairs(group.goals) do table.insert(children, node) end
+    end
+  end
+end
+
 -- Shows the open rows. Ticked ones go to `completed` with the section they came
 -- from, because commands need it.
 local function section(out, completed, key, title, detail, rows, empty)
@@ -192,10 +260,11 @@ local function section(out, completed, key, title, detail, rows, empty)
   for _, row in ipairs(rows) do
     if row.done then
       table.insert(completed, { row = row, key = key })
-    else
+    elseif key ~= "week" and key ~= "month" then
       table.insert(children, goalRow(row, key))
     end
   end
+  if key == "week" or key == "month" then topicRows(children, rows, key) end
   if #children == 1 then
     if not empty then return end
     table.insert(children, ui.label({
@@ -322,12 +391,14 @@ local function helpView()
         { "d Read 10 pages", "Habit, every day" },
         { "DSA problems /20", "Counter up to 20" },
         { "Call the bank !", "Starred" },
+        { "ML - Read paper", "Topic before the first dash. Groups Week and Month" },
         { "Essay @fri", "Deadline, end of Friday" },
         { "Essay @30dec 17:00", "Deadline with a time. Also @30/12, @tomorrow" },
         { "A copied list", "Choose Week or Month to add every line at once" },
       }),
       helpGroup("BUTTONS", {
         { "→", "Do it tomorrow. It stays in its own list too" },
+        { "Topic name", "Fold or unfold its goals" },
         { "+  −", "Count up or down" },
         { "⋯", "Move, star, rename, skip or delete" },
       }),

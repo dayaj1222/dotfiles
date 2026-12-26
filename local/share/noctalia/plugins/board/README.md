@@ -14,7 +14,10 @@ Daily and weekly goals in a small panel, stored in TaskWarrior.
 - Weekly goals are targets. The arrow next to one puts it on tomorrow; it stays in the weekly list and
   carries over day by day until it is done.
 - Copy a list of steps, open the panel, choose Week or Month: it offers to add every line at once.
-- Goals keep the order they were added in; starred ones move to the top. Ticked
+- `ML - Read the paper`: whatever is before the first dash (with a space beside it) is the topic. Week and
+  Month show goals under their topic; click a topic to fold it. Today and Tomorrow keep a topic together,
+  after urgent, slipping and starred goals.
+- Otherwise goals keep the order they were added in; starred ones move to the top. Ticked
   ones go to a Completed section at the bottom of their tab, where they can be unticked.
 - Month > week > day: `m ` goals are 2 to 4 outcomes and never go on a day. Break them into weekly
   goals one week at a time. With a target they show the weekly pace needed. In the last 5 days of a
