@@ -121,6 +121,8 @@ local function goalRow(row, section)
     fontWeight = if row.promoted and not row.done then "bold" else "normal",
   }))
   local note = model.note(row, section, today)
+  -- Under Completed, tell yesterday's habit from today's.
+  if row.done and section == "yesterday" then note = "yesterday" end
   if note then
     table.insert(children, ui.label({
       text = note, fontSize = 11, maxLines = 1,
@@ -183,14 +185,31 @@ local function heading(text, detail)
   })
 end
 
-local function section(out, key, title, detail, rows, empty)
-  if #rows == 0 and not empty then return end
+-- Shows the open rows. Ticked ones go to `completed` with the section they came
+-- from, because commands need it.
+local function section(out, completed, key, title, detail, rows, empty)
   local children = { heading(title, detail) }
-  for _, row in ipairs(rows) do table.insert(children, goalRow(row, key)) end
-  if #rows == 0 then
-    table.insert(children, ui.label({ text = empty, fontSize = 13, color = "on_surface_variant" }))
+  for _, row in ipairs(rows) do
+    if row.done then
+      table.insert(completed, { row = row, key = key })
+    else
+      table.insert(children, goalRow(row, key))
+    end
+  end
+  if #children == 1 then
+    if not empty then return end
+    table.insert(children, ui.label({
+      text = if #rows > 0 then "All done." else empty, fontSize = 13, color = "on_surface_variant",
+    }))
   end
   table.insert(out, ui.column({ key = "section-" .. key, gap = 4 }, children))
+end
+
+local function completedSection(out, completed)
+  if #completed == 0 then return end
+  local children = { heading("COMPLETED", tostring(#completed)) }
+  for _, item in ipairs(completed) do table.insert(children, goalRow(item.row, item.key)) end
+  table.insert(out, ui.column({ key = "section-completed", gap = 4 }, children))
 end
 
 local function plural(n, word)
@@ -224,24 +243,24 @@ end
 -- Only what belongs to the open tab. Deadlines due today or tomorrow are also
 -- in those days' lists (see model.build), so none is hidden when it matters.
 local function sections(snap)
-  local out = {}
+  local out, completed = {}, {}
   if scope == "today" then
-    section(out, "yesterday", "YESTERDAY", "did you get to these?", snap.yesterday)
-    section(out, "today", "TODAY", if snap.total > 0 then `{snap.done}/{snap.total}` else snap.label,
+    section(out, completed, "yesterday", "YESTERDAY", "did you get to these?", snap.yesterday)
+    section(out, completed, "today", "TODAY", if snap.total > 0 then `{snap.done}/{snap.total}` else snap.label,
       snap.today, "Nothing planned. Add one thing that matters.")
   elseif scope == "tomorrow" then
     local habits = if snap.habitsTomorrow > 0 then `+ {plural(snap.habitsTomorrow, "habit")}` else ""
-    section(out, "tomorrow", "TOMORROW", habits, snap.tomorrow, "Nothing yet. What matters tomorrow?")
+    section(out, completed, "tomorrow", "TOMORROW", habits, snap.tomorrow, "Nothing yet. What matters tomorrow?")
   elseif scope == "month" then
-    section(out, "month", "THIS MONTH", plural(snap.monthDaysLeft, "day") .. " left", snap.month,
+    section(out, completed, "month", "THIS MONTH", plural(snap.monthDaysLeft, "day") .. " left", snap.month,
       "No monthly goals yet. Pick 2 to 4 outcomes.")
   else
-    section(out, "week", "THIS WEEK", if snap.daysLeft == 1 then "last day" else `{snap.daysLeft} days left`,
+    section(out, completed, "week", "THIS WEEK", if snap.daysLeft == 1 then "last day" else `{snap.daysLeft} days left`,
       snap.week, "No weekly goals yet.")
-    section(out, "deadlines", "DEADLINES", "", snap.deadlines)
+    section(out, completed, "deadlines", "DEADLINES", "", snap.deadlines)
     if #snap.later > 0 then
       if showLater then
-        section(out, "later", "LATER", "", snap.later)
+        section(out, completed, "later", "LATER", "", snap.later)
       end
       table.insert(out, ui.button({
         key = "later-toggle", variant = "ghost", controlSize = "sm", fontSize = 12, contentAlign = "start",
@@ -253,6 +272,7 @@ local function sections(snap)
       }))
     end
   end
+  completedSection(out, completed)
   return out
 end
 
@@ -304,7 +324,7 @@ local function helpView()
         { "Call the bank !", "Starred" },
         { "Essay @fri", "Deadline, end of Friday" },
         { "Essay @30dec 17:00", "Deadline with a time. Also @30/12, @tomorrow" },
-        { "A copied list", "Choose Week to add every line at once" },
+        { "A copied list", "Choose Week or Month to add every line at once" },
       }),
       helpGroup("BUTTONS", {
         { "→", "Do it tomorrow. It stays in its own list too" },
@@ -313,6 +333,7 @@ local function helpView()
       }),
       helpGroup("GOOD TO KNOW", {
         { "Tabs", "Each shows its own goals; the number is how many are open" },
+        { "Completed", "Ticked goals, at the bottom of their tab. Untick to undo" },
         { "Deadlines, Later", "On the Week tab. Due today or tomorrow: on that day too" },
         { "Sunday", "Weekly goals you add are for the coming week" },
         { "Not finished?", "It carries over to the next day by itself" },
@@ -329,15 +350,17 @@ local function addBox(snap)
   for _, name in ipairs(SCOPES) do table.insert(options, { label = tabLabel(name, snap), value = name }) end
   -- A copied list of steps can be added in one go.
   local paste = nil
-  if scope == "week" then
+  if scope == "week" or scope == "month" then
+    local target = scope
+    local where = if scope == "month" and today then ` to {model.monthName(model.monthTarget(today))}` else ""
     local lines = model.parseList(noctalia.clipboardText())
     if #lines >= 2 and #lines <= 20 and lines[1] ~= lastPaste then
       paste = ui.button({
-        key = "paste", glyph = "clipboard", text = `Add {#lines} copied lines, from "{lines[1]:sub(1, 30)}"`,
+        key = "paste", glyph = "clipboard", text = `Add {#lines} copied lines{where}, from "{lines[1]:sub(1, 30)}"`,
         variant = "outline", controlSize = "sm", fontSize = 12,
         onClick = function()
           lastPaste = lines[1]
-          act({ op = "addList", text = table.concat(lines, "\n"), scope = "week" })
+          act({ op = "addList", text = table.concat(lines, "\n"), scope = target })
         end,
       })
     end

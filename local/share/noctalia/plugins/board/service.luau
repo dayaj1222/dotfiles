@@ -293,13 +293,15 @@ noctalia.state.watch("command", handle)
 
 -- From scripts or keybinds:
 --   noctalia msg plugin daya/board:service all add "t Call the bank"
---   noctalia msg plugin daya/board:service all add-week "one goal per line"
+--   noctalia msg plugin daya/board:service all add-week "one goal per line"   (or add-month)
 --   noctalia msg plugin daya/board:service all cmd '{"op":"toggle","uuid":"…"}'
 function onIpc(event, payload)
   if event == "add" then
     handle({ op = "add", text = payload, scope = "today" })
   elseif event == "add-week" then
     handle({ op = "addList", text = payload, scope = "week" })
+  elseif event == "add-month" then
+    handle({ op = "addList", text = payload, scope = "month" })
   elseif event == "refresh" then
     handle({ op = "refresh" })
   elseif event == "cmd" then

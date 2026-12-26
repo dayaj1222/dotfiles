@@ -13,14 +13,15 @@ Daily and weekly goals in a small panel, stored in TaskWarrior.
 - `Ctrl+Tab` switches Today / Tomorrow / Week / Month. From 21:00 it starts on Tomorrow.
 - Weekly goals are targets. The arrow next to one puts it on tomorrow; it stays in the weekly list and
   carries over day by day until it is done.
-- Copy a list of steps, open the panel, choose Week: it offers to add every line at once.
-- Goals keep the order they were added in; ticked ones move to the bottom, starred ones to the top.
+- Copy a list of steps, open the panel, choose Week or Month: it offers to add every line at once.
+- Goals keep the order they were added in; starred ones move to the top. Ticked
+  ones go to a Completed section at the bottom of their tab, where they can be unticked.
 - Month > week > day: `m ` goals are 2 to 4 outcomes and never go on a day. Break them into weekly
   goals one week at a time. With a target they show the weekly pace needed. In the last 5 days of a
   month new ones are for the next month; on Sunday new weekly goals are for the coming week, and the
   evening reminder becomes "Plan next week".
 - From a script: `noctalia msg plugin daya/board:service all add "t Call the bank"`
-  or `... all add-week "one goal per line"`
+  or `... all add-week "one goal per line"` (or `add-month`)
 
 Rules (constants at the top of `lib/model.luau`):
 - The day changes at 4:00. Yesterday's open habits stay tickable for one more day, then count as missed.

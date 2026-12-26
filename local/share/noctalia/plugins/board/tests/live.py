@@ -100,6 +100,10 @@ def run():
     check("pasted list", lambda: all(get(x)["tags"] == ["week"] for x in ("One", "Two", "Three")))
     check("pasted list keeps its order", lambda: get("One")["id"] < get("Two")["id"] < get("Three")["id"])
 
+    ipc("add-month", "- Four /40\n- Five")
+    check("pasted monthly list", lambda: all(get(x)["tags"] == ["month"] and day(get(x), "due") == last
+          for x in ("Four", "Five")) and get("Four")["goal_target"] == 40)
+
     uuid = get("Read")["uuid"]
     for _ in range(3):
         cmd(op="count", uuid=uuid, delta=1)
